@@ -23,7 +23,7 @@ vi.mock('../../../hooks/usePermissions', async (importOriginal) => ({
   ...await importOriginal(), usePermissions: () => ({ can: () => true }),
 }));
 vi.mock('../../../hooks/useAiTools', () => ({ default: () => ({ isEnabled: () => true }) }));
-vi.mock('../../../services/annotationSession', () => ({
+vi.mock('../../../services/annotationSession', async () => (await import('../../../testUtils/sessionBatchMock')).withBatchModule({
   default: { addObject: vi.fn().mockResolvedValue({ success: true, data: { contour_id: 1900 } }), deleteObject: vi.fn().mockResolvedValue({}) },
 }));
 

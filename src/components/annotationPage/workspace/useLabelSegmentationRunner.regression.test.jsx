@@ -13,7 +13,7 @@ vi.mock('../../../api/inference', () => ({
   startInferenceJob: vi.fn(), streamInferenceJob: vi.fn(), getInferenceJob: vi.fn(),
   getInferenceJobItems: vi.fn(), cancelInferenceJob: vi.fn(),
 }));
-vi.mock('../../../services/annotationSession', () => ({ default: {
+vi.mock('../../../services/annotationSession', async () => (await import('../../../testUtils/sessionBatchMock')).withBatchModule({ default: {
   currentImageId: 385, addObject: vi.fn(), deleteObject: vi.fn(),
   selectPromptedModel: vi.fn(), selectSuggestionModel: vi.fn(), selectInstanceModel: vi.fn(),
 } }));

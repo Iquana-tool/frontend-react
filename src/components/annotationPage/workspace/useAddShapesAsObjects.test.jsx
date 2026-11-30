@@ -7,7 +7,7 @@ import useAddShapesAsObjects from './useAddShapesAsObjects';
 const addToast = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../contexts/ToastContext', () => ({ useToast: () => ({ addToast }) }));
-vi.mock('../../../services/annotationSession', () => ({
+vi.mock('../../../services/annotationSession', async () => (await import('../../../testUtils/sessionBatchMock')).withBatchModule({
   default: { isReady: vi.fn(() => true), addObject: vi.fn() },
 }));
 
@@ -53,23 +53,47 @@ test('saves focused outlines under their original parent after exit and keeps sk
   expect(addToast).toHaveBeenCalledWith({ type: 'error', message: '1 outline was not saved and remains on the canvas.' });
 });
 
-test('keeps failed and unattempted outlines when a later add rejects', async () => {
+test('sends all outlines in one request and keeps only the ones it rejected', async () => {
   const store = useAnnotationStore.getState();
   store.addPolygonPrompt(outline);
   store.addPolygonPrompt(outline);
   store.addPolygonPrompt(outline);
   const originalIds = useAnnotationStore.getState().aiAnnotation.prompts.map((prompt) => prompt.id);
 
-  annotationSession.addObject
-    .mockResolvedValueOnce({ type: 'object_added', success: true, data: { id: 101 } })
-    .mockRejectedValueOnce(new Error('socket closed'));
+  const addObjects = vi.spyOn(annotationSession, 'addObjects').mockResolvedValueOnce({
+    type: 'object_added',
+    success: true,
+    data: { results: [{ contour_id: 101 }, { error: 'bad outline' }, { contour_id: 102 }] },
+  });
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
   const { result } = renderHook(() => useAddShapesAsObjects());
   await act(async () => { await result.current.addShapes(); });
 
-  expect(annotationSession.addObject).toHaveBeenCalledTimes(2);
-  expect(useAnnotationStore.getState().aiAnnotation.prompts.map((prompt) => prompt.id)).toEqual(originalIds.slice(1));
+  expect(addObjects).toHaveBeenCalledTimes(1);
+  expect(addObjects.mock.calls[0][0]).toHaveLength(3);
+  expect(annotationSession.addObject).not.toHaveBeenCalled();
+  expect(useAnnotationStore.getState().aiAnnotation.prompts.map((prompt) => prompt.id)).toEqual([originalIds[1]]);
+  expect(addToast).toHaveBeenCalledWith({ type: 'success', message: 'Added 2 annotations as objects' });
+  expect(addToast).toHaveBeenCalledWith({ type: 'error', message: '1 outline was not saved and remains on the canvas.' });
+  addObjects.mockRestore();
+  consoleError.mockRestore();
+});
+
+test('keeps every outline when the request fails as a whole', async () => {
+  const store = useAnnotationStore.getState();
+  store.addPolygonPrompt(outline);
+  store.addPolygonPrompt(outline);
+  const originalIds = useAnnotationStore.getState().aiAnnotation.prompts.map((prompt) => prompt.id);
+
+  const addObjects = vi.spyOn(annotationSession, 'addObjects').mockRejectedValueOnce(new Error('socket closed'));
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  const { result } = renderHook(() => useAddShapesAsObjects());
+  await act(async () => { await result.current.addShapes(); });
+
+  expect(useAnnotationStore.getState().aiAnnotation.prompts.map((prompt) => prompt.id)).toEqual(originalIds);
   expect(addToast).toHaveBeenCalledWith({ type: 'error', message: 'socket closed' });
+  addObjects.mockRestore();
   consoleError.mockRestore();
 });

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import annotationSession from '../../../services/annotationSession';
 import { pixelArrayToNormalized } from '../../../utils/coordinateUtils';
+import { addObjects } from '../../../utils/objectOperations';
 import { useToast } from '../../../contexts/ToastContext';
 import { ADDABLE_PROMPT_TYPES } from './toolModel';
 import {
@@ -56,6 +57,8 @@ export default function useAddShapesAsObjects() {
         throw new Error('Session is not ready yet. Please wait for the image to load.');
       }
 
+      const sent = [];
+      const objects = [];
       for (const prompt of shapePrompts) {
         const contour = promptToContour(prompt);
         if (!contour) {
@@ -68,19 +71,22 @@ export default function useAddShapesAsObjects() {
           imageObject.width,
           imageObject.height
         );
-        // Sequential: each add is acknowledged individually over the socket.
-        // eslint-disable-next-line no-await-in-loop
-        const response = await annotationSession.addObject(
-          normalized.x, normalized.y, null, prompt.parentContourId ?? null
-        );
-        if (response?.data?.skipped) {
-          skipped += 1;
-          continue;
-        }
-        if (response?.type !== 'object_added' || response.success !== true || !response.data) {
-          throw new Error(response?.message || 'Failed to add as object');
-        }
-        savedIds.add(prompt.id);
+        sent.push(prompt);
+        objects.push({ x: normalized.x, y: normalized.y, parentId: prompt.parentContourId ?? null });
+      }
+
+      // All of them in one request: one per outline made adding hundreds take minutes.
+      const results = await addObjects(objects);
+      const errors = [];
+      results.forEach((result, index) => {
+        if (result.contourId != null) savedIds.add(sent[index].id);
+        else if (result.error) errors.push(result.error);
+        else skipped += 1;
+      });
+      if (errors.length) {
+        // Like skipped ones, rejected outlines stay on the canvas to try again.
+        skipped += errors.length;
+        console.error('[workspace] Some outlines could not be added:', errors);
       }
 
       if (savedIds.size) {

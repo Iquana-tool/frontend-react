@@ -458,6 +458,18 @@ class AnnotationSession {
   }
 
   /**
+   * Add several objects in one request (see MessageBuilders.addObjects)
+   * @param {Array<Object>} objects - Each {x, y, label, labelId, parentId, confidence, modelClass}
+   * @param {object} options - Metadata shared by all of them (addedBy, source, useHierarchy, modelKey)
+   * @returns {Promise<Object>} One OBJECT_ADDED with the hierarchy and data.results
+   */
+  async addObjects(objects, options = {}) {
+    this._ensureReady();
+    const message = MessageBuilders.addObjects(objects, options);
+    return websocketService.send(message, true);
+  }
+
+  /**
    * Finalize a temporary object
    * @param {number} contourId - Contour ID to finalize
    * @returns {Promise<Object>} Response message
