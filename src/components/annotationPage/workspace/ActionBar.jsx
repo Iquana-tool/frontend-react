@@ -290,6 +290,7 @@ const ActionBar = () => {
   // The review queue drives the canvas selection so the current instance is framed.
   useEffect(() => {
     if (bar.state !== 'review' || !reviewTarget || instanceSession) return;
+    clearSelection();
     selectObject(reviewTarget.id);
     actions.frameObjectIfHardToSee(reviewTarget);
     session.spotlightObject(reviewTarget.id);
