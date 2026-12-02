@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, RotateCcw, X } from 'lucide-react';
 import { fetchRejectionReasons, rejectMask } from '../../../api/reviews';
 
@@ -86,9 +87,9 @@ const RejectMaskModal = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-scrim animate-dcFade p-4">
-      <div className="w-[344px] max-w-full rounded-12 bg-p1 border border-ln2 shadow-modal animate-dcPop">
+  return createPortal(
+    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-scrim animate-dcFade p-4 pointer-events-auto">
+      <div className="w-[344px] max-w-full max-h-[90vh] overflow-y-auto rounded-12 bg-p1 border border-ln2 shadow-modal animate-dcPop">
         <div className="flex items-start justify-between px-[14px] py-[12px] border-b border-ln">
           <div className="flex items-center gap-3">
             <div className="p-[6px] rounded-full bg-revBg2 text-rev">
@@ -193,7 +194,8 @@ const RejectMaskModal = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
