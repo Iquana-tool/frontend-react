@@ -483,13 +483,14 @@ class AnnotationSession {
   /**
    * Delete several objects in one request (see MessageBuilders.deleteObjects)
    * @param {Array<number>} contourIds - Contour IDs to delete
-   * @returns {Promise<void>}
+   * @returns {Promise<Object>} Correlated OBJECT_REMOVED response message
    */
   async deleteObjects(contourIds) {
     this._ensureReady();
     const message = MessageBuilders.deleteObjects(contourIds);
-    // Fire-and-forget, like deleteObject: one OBJECT_REMOVED lists them all.
-    return websocketService.send(message, false);
+    // Awaits the reply like deleteObject (one OBJECT_REMOVED lists them all, or an
+    // ERROR), so callers such as Replace mode see a failed delete.
+    return websocketService.send(message, true);
   }
 
   /**
