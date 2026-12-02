@@ -1,6 +1,18 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  TRANSIENT_MS,
+  addVerdictMark,
+  isLastingVerdict,
+  keepMarksOfMask,
+} from '../components/annotationPage/canvas/reviewFeedback';
 
 const ReviewSessionContext = createContext(null);
+
+/**
+ * The verdict marks on the canvas, kept apart from the session so a mark that
+ * appears or fades does not re-render everything that reads the session.
+ */
+const ReviewFeedbackContext = createContext(null);
 
 /** Stable identity of a queue item, so a verdict survives the queue being filtered. */
 export const reviewItemKey = (item) => `${item.mask_id}:${item.contour_id ?? 'image'}`;
@@ -20,12 +32,19 @@ const emptyTally = () => Object.fromEntries(OUTCOMES.map((outcome) => [outcome, 
  * @param {Object} session
  * @param {string} outcome - One of OUTCOMES.
  * @param {Object} [options]
- * @param {number} [options.dropMaskId] - The mask went back to its annotator; its
- *   later items are stale.
+ * @param {number} [options.dropMaskId] - The whole mask went back to its
+ *   annotator; its later items are stale.
+ * @param {number} [options.sentBackMaskId] - One object of this mask went back.
+ *   The mask's other items stay, so the reviewer can finish the image, but its
+ *   completeness question is not asked: the image is going back anyway.
  * @param {number[]} [options.dropContourIds] - Deleted objects; their later items
  *   would point at nothing.
  */
-export const settleItem = (session, outcome, { dropMaskId = null, dropContourIds = null } = {}) => {
+export const settleItem = (
+  session,
+  outcome,
+  { dropMaskId = null, sentBackMaskId = null, dropContourIds = null } = {}
+) => {
   const current = session.items[session.index];
   if (!current) return session;
 
@@ -36,6 +55,11 @@ export const settleItem = (session, outcome, { dropMaskId = null, dropContourIds
     return !gone.has(item.contour_id);
   });
 
+  const sentBackMasks =
+    sentBackMaskId == null
+      ? session.sentBackMasks
+      : { ...session.sentBackMasks, [sentBackMaskId]: true };
+
   // The image is finished once no later item points at its mask. A mask that was
   // sent back is not asked about: it is already on its way to the annotator.
   const maskHasMore = items.some(
@@ -44,12 +68,14 @@ export const settleItem = (session, outcome, { dropMaskId = null, dropContourIds
   const askCompleteness =
     outcome !== 'skipped' &&
     dropMaskId == null &&
+    !sentBackMasks?.[current.mask_id] &&
     !maskHasMore &&
     !(current.mask_id in session.completeness);
 
   return {
     ...session,
     items,
+    sentBackMasks,
     index: session.index + 1,
     outcomes: { ...session.outcomes, [reviewItemKey(current)]: outcome },
     pendingCompleteness: askCompleteness
@@ -73,7 +99,11 @@ export const stepItem = (session, delta) => {
   const index = Math.min(Math.max(session.index + delta, 0), session.items.length);
   const leaving = delta > 0 ? session.items[session.index] : null;
   let pendingCompleteness = null;
-  if (leaving && !(leaving.mask_id in session.completeness)) {
+  if (
+    leaving &&
+    !(leaving.mask_id in session.completeness) &&
+    !session.sentBackMasks?.[leaving.mask_id]
+  ) {
     const imageItems = session.items.filter((item) => item.mask_id === leaving.mask_id);
     const leavesImage = !session.items
       .slice(index)
@@ -104,14 +134,54 @@ export const stepItem = (session, delta) => {
  */
 export const ReviewSessionProvider = ({ children }) => {
   const [session, setSession] = useState(null);
-  // The object the canvas should briefly glow around. A new nonce replays the
-  // glow when review returns to the same object.
+  // The object the canvas circles with the comet. A new nonce restarts the comet
+  // when review returns to the same object.
   const [spotlight, setSpotlight] = useState(null);
 
   const spotlightObject = useCallback((objectId) => {
     if (objectId == null) return;
     setSpotlight((current) => ({ objectId, nonce: (current?.nonce ?? 0) + 1 }));
   }, []);
+
+  // What the canvas shows after each verdict: a badge and a short outline
+  // animation, plus ghosts of rejected objects and the purple of sent-back ones,
+  // which stay until the reviewer leaves the image. See reviewFeedback.js.
+  const [verdictMarks, setVerdictMarks] = useState([]);
+  const markNonce = useRef(0);
+  const markTimers = useRef(new Set());
+
+  useEffect(() => {
+    const timers = markTimers.current;
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, []);
+
+  /**
+   * Show a verdict on the canvas.
+   * @param {Object} mark - `{ kind, maskId, contourId, ... }`; `kind` is one of
+   *   accepted, edited, relabelled, rejected, sentBack.
+   */
+  const markVerdict = useCallback((mark) => {
+    if (!mark?.kind || mark.maskId == null) return;
+    markNonce.current += 1;
+    const id = markNonce.current;
+    setVerdictMarks((current) => addVerdictMark(current, { ...mark, id, at: Date.now() }));
+    if (isLastingVerdict(mark.kind)) return;
+    const timer = setTimeout(() => {
+      markTimers.current.delete(timer);
+      setVerdictMarks((current) => current.filter((existing) => existing.id !== id));
+    }, TRANSIENT_MS);
+    markTimers.current.add(timer);
+  }, []);
+
+  /** Drop the marks of every other image, so returning to one starts clean. */
+  const keepVerdictMarksOf = useCallback((maskId) => {
+    setVerdictMarks((current) => keepMarksOfMask(current, maskId));
+  }, []);
+
+  const feedback = useMemo(
+    () => ({ marks: verdictMarks, markVerdict, keepVerdictMarksOf }),
+    [verdictMarks, markVerdict, keepVerdictMarksOf]
+  );
 
   const start = useCallback((datasetId, queue) => {
     const isImageMode = queue.granularity === 'images';
@@ -126,8 +196,10 @@ export const ReviewSessionProvider = ({ children }) => {
       outcomes: {},
       // Verdicts on objects that are not queue items themselves: a neighbour
       // rejected out of the surroundings, or an object inside an image item.
-      extras: { relabelled: 0, rejected: 0 },
+      extras: { relabelled: 0, rejected: 0, sentBack: 0 },
       completeness: {},
+      // Masks with an object sent back in this session: never asked about.
+      sentBackMasks: {},
       pendingCompleteness: null,
     });
   }, []);
@@ -138,9 +210,10 @@ export const ReviewSessionProvider = ({ children }) => {
 
   /**
    * Count a verdict on an object that is not the current queue item. Deleting
-   * such an object still invalidates the later items that point at it.
+   * such an object still invalidates the later items that point at it, and
+   * sending it back means its image is not asked about at the end.
    */
-  const countExtra = useCallback((outcome, { dropContourIds = null } = {}) => {
+  const countExtra = useCallback((outcome, { dropContourIds = null, sentBackMaskId = null } = {}) => {
     setSession((current) => {
       if (!current) return current;
       const gone = new Set(dropContourIds || []);
@@ -150,6 +223,10 @@ export const ReviewSessionProvider = ({ children }) => {
           (item, itemIndex) => itemIndex <= current.index || !gone.has(item.contour_id)
         ),
         extras: { ...current.extras, [outcome]: (current.extras[outcome] || 0) + 1 },
+        sentBackMasks:
+          sentBackMaskId == null
+            ? current.sentBackMasks
+            : { ...current.sentBackMasks, [sentBackMaskId]: true },
       };
     });
   }, []);
@@ -191,6 +268,7 @@ export const ReviewSessionProvider = ({ children }) => {
     });
     tally.relabelled += session?.extras.relabelled ?? 0;
     tally.rejected += session?.extras.rejected ?? 0;
+    tally.sentBack += session?.extras.sentBack ?? 0;
 
     const completenessTally = { complete: 0, incomplete: 0, unsure: 0 };
     Object.values(session?.completeness ?? {}).forEach((answer) => {
@@ -222,11 +300,23 @@ export const ReviewSessionProvider = ({ children }) => {
     };
   }, [session, start, settle, countExtra, step, answerCompleteness, endSession, spotlight, spotlightObject]);
 
-  return <ReviewSessionContext.Provider value={value}>{children}</ReviewSessionContext.Provider>;
+  return (
+    <ReviewSessionContext.Provider value={value}>
+      <ReviewFeedbackContext.Provider value={feedback}>{children}</ReviewFeedbackContext.Provider>
+    </ReviewSessionContext.Provider>
+  );
 };
 
+const NO_FEEDBACK = { marks: [], markVerdict: () => {}, keepVerdictMarksOf: () => {} };
+
 /**
- * The object the review is pointing at, for the canvas glow. Returns null outside
+ * The verdict marks and the function that adds one. Outside the provider it
+ * returns an inert stand-in, so the canvas and the action bar still render.
+ */
+export const useReviewFeedback = () => useContext(ReviewFeedbackContext) ?? NO_FEEDBACK;
+
+/**
+ * The object the review is pointing at, for the canvas comet. Returns null outside
  * the provider, so the canvas also renders where no review can run (tests,
  * embedded viewers).
  */
