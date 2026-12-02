@@ -22,7 +22,7 @@ vi.mock('../../../hooks/usePermissions', async (importOriginal) => ({
   ...await importOriginal(), usePermissions: () => ({ can: () => mocks.allowed }),
 }));
 vi.mock('../../../hooks/useAiTools', () => ({ default: () => ({ isEnabled: (tool) => !mocks.disabled.includes(tool) }) }));
-vi.mock('../../../services/annotationSession', () => ({
+vi.mock('../../../services/annotationSession', async () => (await import('../../../testUtils/sessionBatchMock')).withBatchModule({
   default: { addObject: vi.fn(), deleteObject: vi.fn().mockResolvedValue({}) },
 }));
 

@@ -111,6 +111,15 @@ const createMessage = (type, data) => ({
   message: "",
 });
 
+/** The optional metadata of an added object, in the backend's field names. */
+const objectAddOptions = (options = {}) => ({
+  ...(options.added_by || options.addedBy ? { added_by: options.added_by || options.addedBy } : {}),
+  ...(options.source ? { source: options.source } : {}),
+  ...(typeof options.useHierarchy === 'boolean' ? { use_hierarchy: options.useHierarchy } : {}),
+  ...(options.model_key || options.modelKey ? { model_key: options.model_key || options.modelKey } : {}),
+  ...(options.model_class || options.modelClass ? { model_class: options.model_class || options.modelClass } : {}),
+});
+
 /**
  * Message builders for each client message type
  * These ensure consistent message formatting
@@ -232,11 +241,32 @@ export const MessageBuilders = {
       label_id: labelId,
       parent_id: parentId,
       confidence,
-      ...(options.added_by || options.addedBy ? { added_by: options.added_by || options.addedBy } : {}),
-      ...(options.source ? { source: options.source } : {}),
-      ...(typeof options.useHierarchy === 'boolean' ? { use_hierarchy: options.useHierarchy } : {}),
-      ...(options.model_key || options.modelKey ? { model_key: options.model_key || options.modelKey } : {}),
-      ...(options.model_class || options.modelClass ? { model_class: options.model_class || options.modelClass } : {}),
+      ...objectAddOptions(options),
+    }
+  ),
+
+  /**
+   * Add several objects in one request: the backend saves them in order, undoes
+   * them as one step and answers with one OBJECT_ADDED carrying the whole
+   * hierarchy and a result per object.
+   * @param {Array<Object>} objects - Each {x, y, label, labelId, parentId,
+   *   confidence, modelClass}; coordinates normalized 0-1
+   * @param {object} options - Metadata shared by all of them (addedBy, source,
+   *   useHierarchy, modelKey)
+   */
+  addObjects: (objects, options = {}) => createMessage(
+    CLIENT_MESSAGE_TYPES.OBJECT_ADD_MANUAL,
+    {
+      objects: objects.map((object) => ({
+        x: object.x,
+        y: object.y,
+        label: object.label ?? null,
+        label_id: object.labelId ?? null,
+        parent_id: object.parentId ?? null,
+        confidence: object.confidence ?? 1.0,
+        ...objectAddOptions(object),
+      })),
+      ...objectAddOptions(options),
     }
   ),
 

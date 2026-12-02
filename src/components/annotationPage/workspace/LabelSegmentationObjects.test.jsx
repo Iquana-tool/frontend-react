@@ -25,7 +25,7 @@ vi.mock('../../../api/inference', () => ({
   streamInferenceJob: vi.fn(),
 }));
 
-vi.mock('../../../services/annotationSession', () => ({
+vi.mock('../../../services/annotationSession', async () => (await import('../../../testUtils/sessionBatchMock')).withBatchModule({
   default: {
     isReady: vi.fn().mockReturnValue(true),
     addObject: vi.fn(),

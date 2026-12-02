@@ -110,3 +110,19 @@ it('forwards model_class when adding an object with model class options', () => 
   expect(msg.data.model_class).toBe('acropora');
   expect(msg.data.model_key).toBe('species_model');
 });
+
+it('builds one add request for several objects, with their shared metadata once', () => {
+  const msg = MessageBuilders.addObjects([
+    { x: [0, 1, 1], y: [0, 0, 1], labelId: 43, parentId: 7, confidence: 0.9, modelClass: 'acropora' },
+    { x: [0, 1, 1], y: [0, 0, 1] },
+  ], { source: 'instance_segmentation', modelKey: 'species_model', addedBy: 'species_model', useHierarchy: true });
+
+  expect(msg.type).toBe('object_add_manual');
+  expect(msg.data).toMatchObject({
+    source: 'instance_segmentation', model_key: 'species_model', added_by: 'species_model', use_hierarchy: true,
+  });
+  expect(msg.data.objects).toEqual([
+    { x: [0, 1, 1], y: [0, 0, 1], label: null, label_id: 43, parent_id: 7, confidence: 0.9, model_class: 'acropora' },
+    { x: [0, 1, 1], y: [0, 0, 1], label: null, label_id: null, parent_id: null, confidence: 1.0 },
+  ]);
+});

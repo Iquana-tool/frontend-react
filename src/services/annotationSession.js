@@ -458,6 +458,18 @@ class AnnotationSession {
   }
 
   /**
+   * Add several objects in one request (see MessageBuilders.addObjects)
+   * @param {Array<Object>} objects - Each {x, y, label, labelId, parentId, confidence, modelClass}
+   * @param {object} options - Metadata shared by all of them (addedBy, source, useHierarchy, modelKey)
+   * @returns {Promise<Object>} One OBJECT_ADDED with the hierarchy and data.results
+   */
+  async addObjects(objects, options = {}) {
+    this._ensureReady();
+    const message = MessageBuilders.addObjects(objects, options);
+    return websocketService.send(message, true);
+  }
+
+  /**
    * Finalize a temporary object
    * @param {number} contourId - Contour ID to finalize
    * @returns {Promise<Object>} Response message
@@ -471,13 +483,14 @@ class AnnotationSession {
   /**
    * Delete several objects in one request (see MessageBuilders.deleteObjects)
    * @param {Array<number>} contourIds - Contour IDs to delete
-   * @returns {Promise<void>}
+   * @returns {Promise<Object>} Correlated OBJECT_REMOVED response message
    */
   async deleteObjects(contourIds) {
     this._ensureReady();
     const message = MessageBuilders.deleteObjects(contourIds);
-    // Fire-and-forget, like deleteObject: one OBJECT_REMOVED lists them all.
-    return websocketService.send(message, false);
+    // Awaits the reply like deleteObject (one OBJECT_REMOVED lists them all, or an
+    // ERROR), so callers such as Replace mode see a failed delete.
+    return websocketService.send(message, true);
   }
 
   /**

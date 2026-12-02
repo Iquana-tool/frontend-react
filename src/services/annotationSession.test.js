@@ -76,6 +76,31 @@ describe('annotationSession.deleteObject', () => {
     }
   });
 
+  it('deleteObjects waits for the reply, so a failed bulk delete reaches the caller', async () => {
+    const sentFrames = [];
+    websocketService.ws = {
+      readyState: WebSocket.OPEN,
+      send: vi.fn((frame) => sentFrames.push(JSON.parse(frame))),
+    };
+    websocketService.connectionState = ConnectionState.CONNECTED;
+    annotationSession.sessionState = SessionState.READY;
+
+    const pending = annotationSession.deleteObjects([11, 12]);
+    expect(sentFrames[0].data).toEqual({ contour_ids: [11, 12] });
+
+    websocketService._handleMessage({
+      data: JSON.stringify({
+        id: sentFrames[0].id,
+        type: SERVER_MESSAGE_TYPES.ERROR,
+        success: false,
+        message: 'Could not delete objects.',
+        data: null,
+      }),
+    });
+
+    await expect(pending).rejects.toBeTruthy();
+  });
+
   it('registers SESSION_INITIALIZED listener before connecting so immediate frames are captured', async () => {
     localStorage.setItem('auth_token', 'test-token');
     localStorage.setItem('auth_user', JSON.stringify({ username: 'test-user' }));

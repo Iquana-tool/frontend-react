@@ -14,6 +14,7 @@ import {
   cancelInferenceJob,
 } from '../../../api/inference';
 import annotationSession from '../../../services/annotationSession';
+import { addObjects, deleteObjects } from '../../../utils/objectOperations';
 import useAnnotationStore from '../../../stores/useAnnotationStore';
 import {
   useCurrentImageId,
@@ -259,24 +260,25 @@ export function useLabelSegmentationRunner(configuration = null) {
 
         if (objectsToDelete.length > 0) {
           setProgressMessage(`Replacing ${objectsToDelete.length} existing objects…`);
-          for (const cid of objectsToDelete) {
-            if (!isCurrentRun()) {
-              console.warn('Context changed during replacement; halting');
-              unresolvedDeletions.push(cid);
-              break;
-            }
+          if (!isCurrentRun()) {
+            console.warn('Context changed during replacement; halting');
+            unresolvedDeletions.push(...objectsToDelete);
+          } else {
             try {
-              const delRes = await annotationSession.deleteObject(cid);
+              // One request for all of them, like the adds below.
+              const delRes = await deleteObjects(objectsToDelete.map((cid) => ({ contour_id: cid })));
               if (delRes && (delRes.success === false || delRes.type === 'error')) {
-                console.warn('Backend rejected deleting existing object on replace', cid, delRes);
-                unresolvedDeletions.push(cid);
+                console.warn('Backend rejected deleting existing objects on replace', delRes);
+                unresolvedDeletions.push(...objectsToDelete);
               } else {
-                successfullyDeletedIdsRef.current.add(Number(cid));
-                replacedCount++;
+                for (const cid of objectsToDelete) {
+                  successfullyDeletedIdsRef.current.add(Number(cid));
+                }
+                replacedCount += objectsToDelete.length;
               }
             } catch (e) {
-              console.warn('Failed to delete existing object on replace', cid, e);
-              unresolvedDeletions.push(cid);
+              console.warn('Failed to delete existing objects on replace', e);
+              unresolvedDeletions.push(...objectsToDelete);
             }
           }
           replacedCountRef.current += replacedCount;
@@ -302,12 +304,9 @@ export function useLabelSegmentationRunner(configuration = null) {
 
       const objectsForResolution = useAnnotationStore.getState().objects?.list ?? currentObjects;
 
+      const sentPredictions = [];
+      const objectsToAdd = [];
       for (const prediction of predictionsToSave) {
-        if (!isCurrentRun()) {
-          console.warn('Context changed during persistence; halting further saves');
-          break;
-        }
-
         const parentId = useHierarchy ? resolveParentContourId(prediction, {
           focusedContourId: null,
           roiContourIds,
@@ -329,50 +328,55 @@ export function useLabelSegmentationRunner(configuration = null) {
           continue;
         }
 
-        try {
-          const response = await annotationSession.addObject(
-            contour.x,
-            contour.y,
-            mappedLabel.labelName,
-            contour.parentId,
-            contour.confidence,
-            contour.labelId,
-            {
-              useHierarchy,
-              addedBy: modelKey,
-              source: ({ 'instance-suggestion': 'instance_suggestion', 'cross-image-suggestion': 'cross_image' })[selectedModelObj?.task] || 'instance_segmentation',
-              modelKey,
-              modelClass: contour.modelClass ?? contour.model_class ?? prediction.model_class ?? prediction.modelClass,
-            }
-          );
+        sentPredictions.push({ prediction, parentId: contour.parentId });
+        objectsToAdd.push({
+          x: contour.x,
+          y: contour.y,
+          label: mappedLabel.labelName,
+          labelId: contour.labelId,
+          parentId: contour.parentId,
+          confidence: contour.confidence,
+          modelClass: contour.modelClass ?? contour.model_class ?? prediction.model_class ?? prediction.modelClass,
+        });
+      }
 
-          if (response && (response.type === 'object_added' || response.success)) {
-            if (response.data?.skipped) {
-              // In Override mode, if any deletions failed, this prediction may have been
-              // suppressed by the backend duplicate check because the old outline still exists.
-              // Treat it as unresolved so it is retried once the deletion succeeds on retry.
-              if (isOverride && unresolvedDeletions.length > 0) {
-                unresolved.push(prediction);
-              } else {
-                skippedCount++;
-              }
-            } else {
-              const canonicalId = response.data?.contour_id ?? response.data?.id;
-              if (canonicalId != null) {
-                createdIds.push(canonicalId);
-              }
-              if (contour.parentId != null) {
-                expandObject(contour.parentId);
-              }
-              expandObject(canonicalId);
-            }
-          } else {
-            unresolved.push(prediction);
+      // All predictions in one request: one per object made saving a few hundred
+      // take minutes. The backend still saves them in order, each fitted around
+      // (and checked for duplicates against) the ones before it.
+      let addResults;
+      try {
+        addResults = await addObjects(objectsToAdd, {
+          useHierarchy,
+          addedBy: modelKey,
+          source: ({ 'instance-suggestion': 'instance_suggestion', 'cross-image-suggestion': 'cross_image' })[selectedModelObj?.task] || 'instance_segmentation',
+          modelKey,
+        });
+      } catch (_) {
+        addResults = objectsToAdd.map(() => ({ error: 'Failed to add' }));
+      }
+
+      if (!isCurrentRun()) {
+        console.warn('Context changed during persistence; ignoring the save results');
+        return;
+      }
+
+      addResults.forEach((result, index) => {
+        const { prediction, parentId } = sentPredictions[index];
+        if (result.contourId != null) {
+          createdIds.push(result.contourId);
+          if (parentId != null) {
+            expandObject(parentId);
           }
-        } catch (_) {
+          expandObject(result.contourId);
+        } else if (result.skipped && !(isOverride && unresolvedDeletions.length > 0)) {
+          skippedCount++;
+        } else {
+          // In Override mode, if any deletions failed, this prediction may have been
+          // suppressed by the backend duplicate check because the old outline still exists.
+          // Treat it as unresolved so it is retried once the deletion succeeds on retry.
           unresolved.push(prediction);
         }
-      }
+      });
 
       if (!isCurrentRun()) return;
 
