@@ -256,5 +256,101 @@ describe('SegmentationOverlay refinement fill regression', () => {
       expect(dash / gap).toBeCloseTo(1.5);
       expect(screen.getByTestId('review-badge-sentBack')).toBeTruthy();
     });
+
+    it('highlights objects with open rework rejections in purple and shows the reason on hover', () => {
+      vi.spyOn(annotationSelectors, 'useWorkspaceMode').mockReturnValue('annotate');
+      vi.spyOn(annotationSelectors, 'useRejectionsList').mockReturnValue([
+        { id: 1, contour_id: 101, reason_label: 'Outline is inaccurate' },
+        { id: 2, contour_id: 101, reason_label: 'Wrong label' },
+      ]);
+      vi.spyOn(annotationSelectors, 'useHoveredObjectId').mockReturnValue(1);
+
+      renderInReview(<ReviewDriver targetId={null} />);
+
+      const sentBack = Array.from(document.querySelectorAll('svg path')).find(
+        (path) => path.getAttribute('stroke') === SENT_BACK_COLOR
+      );
+      expect(sentBack).toBeTruthy();
+      expect(screen.getByTestId('canvas-rework-reason')).toHaveTextContent(
+        'Outline is inaccurate · Wrong label'
+      );
+    });
+
+    it('clears the purple outline and hover reason once synced open rejections are resolved in the same visit', () => {
+      vi.spyOn(annotationSelectors, 'useWorkspaceMode').mockReturnValue('review');
+      vi.spyOn(annotationSelectors, 'useRejectionsList').mockReturnValue([]);
+      vi.spyOn(annotationSelectors, 'useRejectionsSourceKey').mockReturnValue('mask:7');
+      vi.spyOn(annotationSelectors, 'useRejectionsLoading').mockReturnValue(false);
+      vi.spyOn(annotationSelectors, 'useRejectionsVersion').mockReturnValue(1);
+      vi.spyOn(annotationSelectors, 'useRejectionsLoadedVersion').mockReturnValue(1);
+      vi.spyOn(annotationSelectors, 'useHoveredObjectId').mockReturnValue(1);
+
+      renderInReview(
+        <ReviewDriver
+          targetId={2}
+          marks={[{ kind: 'sentBack', maskId: 7, contourId: 101, reason: 'Bad outline' }]}
+        />
+      );
+
+      const sentBack = Array.from(document.querySelectorAll('svg path')).find(
+        (path) => path.getAttribute('stroke') === SENT_BACK_COLOR
+      );
+      expect(sentBack).toBeUndefined();
+      expect(screen.queryByTestId('canvas-rework-reason')).toBeNull();
+    });
+
+    it('keeps the send-back purple outline and hover reason when feedback refresh fails after send-back', () => {
+      vi.spyOn(annotationSelectors, 'useWorkspaceMode').mockReturnValue('review');
+      vi.spyOn(annotationSelectors, 'useRejectionsList').mockReturnValue([]);
+      vi.spyOn(annotationSelectors, 'useRejectionsSourceKey').mockReturnValue('mask:7');
+      vi.spyOn(annotationSelectors, 'useRejectionsLoading').mockReturnValue(false);
+      vi.spyOn(annotationSelectors, 'useRejectionsError').mockReturnValue('Network error');
+      vi.spyOn(annotationSelectors, 'useRejectionsVersion').mockReturnValue(1);
+      vi.spyOn(annotationSelectors, 'useRejectionsLoadedVersion').mockReturnValue(0);
+      vi.spyOn(annotationSelectors, 'useHoveredObjectId').mockReturnValue(1);
+
+      renderInReview(
+        <ReviewDriver
+          targetId={2}
+          marks={[{ kind: 'sentBack', maskId: 7, contourId: 101, reason: 'Bad outline' }]}
+        />
+      );
+
+      const sentBack = Array.from(document.querySelectorAll('svg path')).find(
+        (path) => path.getAttribute('stroke') === SENT_BACK_COLOR
+      );
+      expect(sentBack).toBeTruthy();
+      expect(screen.getByTestId('canvas-rework-reason')).toHaveTextContent('Bad outline');
+    });
+
+    it('does not restore a previously resolved object when a later send-back refresh fails', () => {
+      vi.spyOn(annotationSelectors, 'useWorkspaceMode').mockReturnValue('review');
+      vi.spyOn(annotationSelectors, 'useRejectionsList').mockReturnValue([]);
+      vi.spyOn(annotationSelectors, 'useRejectionsSourceKey').mockReturnValue('mask:7');
+      vi.spyOn(annotationSelectors, 'useRejectionsLoading').mockReturnValue(false);
+      vi.spyOn(annotationSelectors, 'useRejectionsError').mockReturnValue('Refresh failed');
+      vi.spyOn(annotationSelectors, 'useRejectionsVersion').mockReturnValue(2);
+      vi.spyOn(annotationSelectors, 'useRejectionsLoadedVersion').mockReturnValue(1);
+      vi.spyOn(annotationSelectors, 'useHoveredObjectId').mockReturnValue(1);
+
+      renderInReview(
+        <ReviewDriver
+          targetId={null}
+          marks={[
+            // Object A (contour 101) was covered by loadedVersion 1 and resolved
+            { kind: 'sentBack', maskId: 7, contourId: 101, reason: 'Bad outline', rejectionVersion: 1 },
+            // Object B (contour 102) was sent back at version 2 whose refresh failed
+            { kind: 'sentBack', maskId: 7, contourId: 102, reason: 'Wrong label', rejectionVersion: 2 },
+          ]}
+        />
+      );
+
+      const sentBackStrokes = Array.from(document.querySelectorAll('svg path')).filter(
+        (path) => path.getAttribute('stroke') === SENT_BACK_COLOR
+      );
+      expect(sentBackStrokes).toHaveLength(1);
+      // Hovered object 1 (contour 101, already resolved) must NOT show the stale reason
+      expect(screen.queryByTestId('canvas-rework-reason')).toBeNull();
+    });
   });
 });

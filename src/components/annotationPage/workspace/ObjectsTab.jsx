@@ -1,18 +1,22 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Eye, EyeOff, Layers, MoreHorizontal } from 'lucide-react';
 import ObjectRow from './ObjectRow';
 import ObjectStatsPopover from './ObjectStatsPopover';
 import AttributesSection from './AttributesSection';
 import LabelPicker from './LabelPicker';
 import ConfirmDialog from './ConfirmDialog';
+import ReworkQueue from './ReworkQueue';
 import useObjectActions from './useObjectActions';
 import useLabelAssignment from './useLabelAssignment';
 import useImageLevelActions from './useImageLevelActions';
 import { buildObjectTree, flattenTree, isReviewed } from './objectViewModel';
+import { buildReworkQueueData, objectGroupKey } from './reworkQueueModel';
 import { resolveLabelColor } from './labelColorUtils';
 import RejectMaskModal from '../modals/RejectMaskModal';
 import { getContourId } from '../../../utils/objectUtils';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useRejectionsSync } from '../../../hooks/useRejections';
 import { Permission } from '../../../utils/permissions';
 import { useDataset } from '../../../contexts/DatasetContext';
 import { useToast } from '../../../contexts/ToastContext';
@@ -43,6 +47,7 @@ import {
   useUpdateObject,
   useSceneGraphRelationships,
   useSetRightTab,
+  useStackObjects,
 } from '../../../stores/selectors/annotationSelectors';
 import { namedEdges, relationshipCounts } from '../sceneGraph/sceneGraphModel';
 
@@ -121,10 +126,30 @@ const ObjectsTab = () => {
   const currentMaskId = useCurrentMaskId();
   const labels = useDatasetLabels();
   const updateObject = useUpdateObject();
+  const stackObjects = useStackObjects();
 
-  const { currentDataset } = useDataset();
-  const { can } = usePermissions(currentDataset);
+  const { datasetId } = useParams();
+  const { currentDataset, datasets } = useDataset();
+  const dataset = useMemo(
+    () => (datasetId != null ? datasets?.find((d) => String(d.id) === String(datasetId)) : null)
+      || currentDataset
+      || null,
+    [datasetId, datasets, currentDataset]
+  );
+  const { can } = usePermissions(dataset);
   const { addToast } = useToast();
+
+  const {
+    sourceKey,
+    isStack,
+    frameIndex,
+    rejections,
+    loading: rejectionsLoading,
+    error: rejectionsError,
+    reload: reloadRejections,
+    resolveOne,
+    resolveAll,
+  } = useRejectionsSync();
 
   const actions = useObjectActions();
   const labelling = useLabelAssignment();
@@ -137,11 +162,96 @@ const ObjectsTab = () => {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [drag, setDrag] = useState({ id: null, overId: null, zone: null });
+  const [view, setView] = useState('objects');
+  const [selectedGroupKey, setSelectedGroupKey] = useState(null);
+  const [reworkBusy, setReworkBusy] = useState(null);
+  const [announcement, setAnnouncement] = useState('');
+
+  const queueTabRef = useRef(null);
+  const menuButtonRef = useRef(null);
+  const expandButtonRefs = useRef(new Map());
+  const pointButtonRefs = useRef(new Map());
+  const pendingFocusRef = useRef(null);
+  const resolveScopeRef = useRef(0);
 
   const isReviewMode = mode === 'review';
   const canEdit = can(Permission.ANNOTATION_EDIT_OWN);
   const canDelete = can(Permission.ANNOTATION_DELETE_OWN);
   const canSendBack = can(Permission.REVIEW_REJECT);
+  const canResolve = can(Permission.ANNOTATION_EDIT_OWN);
+
+  const reworkData = useMemo(
+    () =>
+      buildReworkQueueData({
+        rejections,
+        objects,
+        stackObjects,
+        datasetLabels: labels,
+        isStack,
+        frameIndex,
+      }),
+    [rejections, objects, stackObjects, labels, isStack, frameIndex]
+  );
+
+  const activeGroupKey = useMemo(() => {
+    if (reworkData.groups.length === 0) return null;
+    if (selectedGroupKey === '') return null;
+    if (
+      selectedGroupKey &&
+      reworkData.groups.some((group) => group.key === selectedGroupKey)
+    ) {
+      return selectedGroupKey;
+    }
+    return reworkData.groups[0].key;
+  }, [reworkData.groups, selectedGroupKey]);
+
+  useEffect(() => {
+    resolveScopeRef.current += 1;
+    setReworkBusy(null);
+    setView('objects');
+    setSelectedGroupKey(null);
+    setAnnouncement('');
+    pendingFocusRef.current = null;
+  }, [sourceKey]);
+
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    pendingFocusRef.current = null;
+
+    if (target.kind === 'point') {
+      const pointButton = pointButtonRefs.current.get(target.groupKey);
+      if (pointButton) {
+        pointButton.focus();
+        return;
+      }
+    }
+    if (target.kind === 'expand' || target.kind === 'point') {
+      const key = target.kind === 'expand' && target.groupKey ? target.groupKey : activeGroupKey;
+      const expandButton = key ? expandButtonRefs.current.get(key) : null;
+      if (expandButton) {
+        expandButton.focus();
+        return;
+      }
+      queueTabRef.current?.focus();
+      return;
+    }
+    if (target.kind === 'menu') {
+      menuButtonRef.current?.focus();
+    }
+  }, [view, activeGroupKey, reworkData.groups]);
+
+  useEffect(() => {
+    if (!overflowOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOverflowOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [overflowOpen]);
 
   const rows = useMemo(() => {
     const tree = buildObjectTree(objects, {
@@ -353,48 +463,126 @@ const ObjectsTab = () => {
     });
   };
 
-  return (
-    <div className="flex-1 min-h-0 flex flex-col">
-      <div className="flex-1 min-h-0 overflow-y-auto px-[8px] pt-[9px] pb-[12px] flex flex-col gap-[9px]">
-        <div
-          className="flex-1"
-          onDragOver={(event) => {
-            if (drag.id != null && !event.target.closest?.('[role="treeitem"]')) event.preventDefault();
-          }}
-          onDrop={handleDropOutsideRow}
-        >
-          <div className="flex items-center gap-[6px] h-[22px]">
-            <Layers size={13} strokeWidth={1.9} className="text-t3 flex-none" />
-            <span className="text-sect font-bold tracking-[.08em] uppercase text-t3">Objects</span>
-            <span className="inline-flex items-center h-[16px] px-[6px] rounded-9 bg-well text-meta font-bold text-t2">
-              {isReviewMode ? `${toReviewCount} to review` : objects.length}
-            </span>
-            <span className="flex-1" />
+  const openReworkGroup = useCallback((contourId) => {
+    const key = objectGroupKey(contourId);
+    setSelectedGroupKey(key);
+    setView('queue');
+    pendingFocusRef.current = { kind: 'expand', groupKey: key };
+  }, []);
 
-            {isReviewMode ? (
-              <button
-                type="button"
-                onClick={toggleShowApproved}
-                title={showApproved ? 'Hide approved objects' : 'Show approved objects'}
-                aria-label={showApproved ? 'Hide approved objects' : 'Show approved objects'}
-                className="w-5 h-5 flex items-center justify-center rounded-5 text-t3 hover:bg-hv hover:text-ac transition-colors duration-150"
-              >
-                {showApproved ? <Eye size={13} /> : <EyeOff size={13} />}
-              </button>
-            ) : (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setOverflowOpen((open) => !open)}
-                  aria-label="More object actions"
-                  className="w-5 h-5 flex items-center justify-center rounded-5 text-t3 hover:bg-hv hover:text-ac transition-colors duration-150"
-                >
-                  <MoreHorizontal size={13} />
-                </button>
-                {overflowOpen && (
-                  <>
-                    <div className="fixed inset-0 z-[70]" onClick={() => setOverflowOpen(false)} />
-                    <div className="absolute right-0 top-[22px] z-[80] w-[200px] p-[5px] rounded-9 bg-p2 border border-ln2 shadow-dropdown animate-dcPop">
+  const handleToggleGroup = useCallback(
+    (groupKey) => {
+      setSelectedGroupKey(activeGroupKey === groupKey ? '' : groupKey);
+    },
+    [activeGroupKey]
+  );
+
+  const handleResolveOne = useCallback(
+    async (rejectionId, groupKey) => {
+      if (!canResolve || reworkBusy != null) return;
+      const scope = resolveScopeRef.current;
+      setReworkBusy(rejectionId);
+      const result = await resolveOne(rejectionId);
+      if (resolveScopeRef.current !== scope) return;
+      setReworkBusy(null);
+      if (!result.ok) {
+        addToast({ type: 'error', message: result.error || 'Could not mark this as resolved.' });
+        return;
+      }
+      if (!result.refreshed) {
+        setAnnouncement('Marked as done.');
+        return;
+      }
+      const nextItems = result.items;
+      const remainingCount = nextItems.length;
+      setAnnouncement(
+        `Marked as done. ${remainingCount} rework ${remainingCount === 1 ? 'point' : 'points'} remaining.`
+      );
+      const stillInGroup = nextItems.some((item) => {
+        if (groupKey === 'image') return item.contour_id == null;
+        return item.contour_id != null && objectGroupKey(item.contour_id) === groupKey;
+      });
+      if (!stillInGroup) {
+        setSelectedGroupKey(null);
+        pendingFocusRef.current = { kind: 'expand', groupKey: null };
+      } else {
+        pendingFocusRef.current = { kind: 'point', groupKey };
+      }
+    },
+    [canResolve, reworkBusy, resolveOne, addToast]
+  );
+
+  const handleResolveAll = useCallback(async () => {
+    setOverflowOpen(false);
+    if (!canResolve || reworkData.openCount === 0 || reworkBusy != null) return;
+    const scope = resolveScopeRef.current;
+    setReworkBusy('all');
+    const result = await resolveAll();
+    if (resolveScopeRef.current !== scope) return;
+    setReworkBusy(null);
+    if (!result.ok) {
+      addToast({ type: 'error', message: result.error || 'Could not resolve the feedback.' });
+      return;
+    }
+    if (!result.refreshed) {
+      setAnnouncement('Marked all as done.');
+      return;
+    }
+    setSelectedGroupKey(null);
+    setAnnouncement('All rework points marked as done.');
+    pendingFocusRef.current = { kind: 'menu' };
+  }, [canResolve, reworkData.openCount, reworkBusy, resolveAll, addToast]);
+
+  return (
+    <div
+      className="flex-1 min-h-0 flex flex-col"
+      onKeyDown={(event) => {
+        if (
+          event.key === 'Enter' &&
+          event.target?.closest?.('button, a[href], [role="button"], [role="tab"]')
+        ) {
+          event.stopPropagation();
+        }
+      }}
+    >
+      <div className="flex-none px-[8px] pt-[9px]">
+        <div className="flex items-center gap-[6px] h-[22px]">
+          <Layers size={13} strokeWidth={1.9} className="text-t3 flex-none" />
+          <span className="text-sect font-bold tracking-[.08em] uppercase text-t3">Objects</span>
+          <span className="inline-flex items-center h-[16px] px-[6px] rounded-9 bg-well text-meta font-bold text-t2">
+            {isReviewMode ? `${toReviewCount} to review` : objects.length}
+          </span>
+          <span className="flex-1" />
+
+          {isReviewMode && (
+            <button
+              type="button"
+              onClick={toggleShowApproved}
+              title={showApproved ? 'Hide approved objects' : 'Show approved objects'}
+              aria-label={showApproved ? 'Hide approved objects' : 'Show approved objects'}
+              className="w-5 h-5 flex items-center justify-center rounded-5 text-t3 hover:bg-hv hover:text-ac transition-colors duration-150"
+            >
+              {showApproved ? <Eye size={13} /> : <EyeOff size={13} />}
+            </button>
+          )}
+
+          <div className="relative">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setOverflowOpen((open) => !open)}
+              aria-label="More object actions"
+              aria-expanded={overflowOpen}
+              className="w-5 h-5 flex items-center justify-center rounded-5 text-t3 hover:bg-hv hover:text-ac transition-colors duration-150"
+            >
+              <MoreHorizontal size={13} />
+            </button>
+            {overflowOpen && (
+              <>
+                <div className="fixed inset-0 z-[70]" onClick={() => setOverflowOpen(false)} />
+                <div className="absolute right-0 top-[22px] z-[80] w-[200px] p-[5px] rounded-9 bg-p2 border border-ln2 shadow-dropdown animate-dcPop">
+                  {!isReviewMode && (
+                    <>
                       <button
                         type="button"
                         onClick={acceptAll}
@@ -411,100 +599,189 @@ const ObjectsTab = () => {
                       >
                         Discard all unreviewed
                       </button>
-                    </div>
-                  </>
-                )}
+                      <div className="my-[4px] h-px bg-ln" />
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleResolveAll}
+                    disabled={!canResolve || reworkData.openCount === 0 || reworkBusy != null}
+                    title={!canResolve ? 'You do not have permission to resolve feedback' : undefined}
+                    className="w-full h-7 px-[7px] flex items-center rounded-6 text-btn text-t1 hover:bg-hv disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                  >
+                    Mark all as done
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Objects panel view"
+          className="flex flex-wrap items-center gap-[5px] py-[7px] border-b border-ln"
+        >
+          <button
+            type="button"
+            aria-pressed={view === 'objects'}
+            onClick={() => setView('objects')}
+            className={`h-[26px] px-[8px] rounded-5 border text-ctl font-semibold transition-colors ${
+              view === 'objects'
+                ? 'bg-revBg text-rev border-revLn'
+                : 'border-transparent text-t2 hover:text-t1'
+            }`}
+          >
+            All objects
+          </button>
+          <button
+            ref={queueTabRef}
+            type="button"
+            aria-pressed={view === 'queue'}
+            onClick={() => setView('queue')}
+            className={`h-[26px] px-[8px] rounded-5 border text-ctl font-semibold transition-colors inline-flex items-center gap-[4px] ${
+              view === 'queue'
+                ? 'bg-revBg text-rev border-revLn'
+                : 'border-transparent text-t2 hover:text-t1'
+            }`}
+          >
+            <span>Needs rework</span>
+            <span
+              aria-label={`${reworkData.openCount} ${reworkData.openCount === 1 ? 'point' : 'points'}`}
+              className="tabular-nums"
+            >
+              {reworkData.openCount}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-[8px] pt-[8px] pb-[12px] flex flex-col gap-[9px]">
+        {view === 'queue' ? (
+          <ReworkQueue
+            groups={reworkData.groups}
+            loading={rejectionsLoading}
+            error={rejectionsError}
+            onRetry={() => reloadRejections()}
+            activeGroupKey={activeGroupKey}
+            onToggleGroup={handleToggleGroup}
+            canResolve={canResolve}
+            busyId={reworkBusy}
+            onResolveOne={handleResolveOne}
+            frameIndex={frameIndex}
+            onHoverObject={setHoveredId}
+            expandButtonRefs={expandButtonRefs}
+            pointButtonRefs={pointButtonRefs}
+          />
+        ) : (
+          <div
+            className="flex-1"
+            onDragOver={(event) => {
+              if (drag.id != null && !event.target.closest?.('[role="treeitem"]')) event.preventDefault();
+            }}
+            onDrop={handleDropOutsideRow}
+          >
+            <div className="mb-[7px]">
+              <Legend />
+            </div>
+
+            {rows.length === 0 ? (
+              <div className="py-[26px] text-center rounded-9 border border-ln2 bg-well">
+                <Layers size={22} className="mx-auto mb-[8px] text-t3" />
+                <p className="text-row font-semibold text-t2">No objects yet</p>
+                <p className="mt-[3px] text-meta text-t3">
+                  Draw a shape or run a model to add one
+                </p>
+              </div>
+            ) : (
+              <div role="tree" className="flex flex-col gap-[1px]">
+                {rows.map(({ object, depth, hasChildren, expanded }) => {
+                  const contourId = getContourId(object);
+                  const reworkPoints = contourId != null
+                    ? (reworkData.byContourId.get(Number(contourId)) || [])
+                    : [];
+
+                  return (
+                    <ObjectRow
+                      key={object.id}
+                      object={object}
+                      depth={depth}
+                      hasChildren={hasChildren}
+                      expanded={expanded}
+                      selected={selectedIds.includes(object.id)}
+                      hovered={hoveredId === object.id}
+                      hidden={!!hiddenIds[object.id]}
+                      color={colorFor(object)}
+                      canEdit={canEdit}
+                      canDelete={canDelete}
+                      canSendBack={canSendBack && !!currentMaskId}
+                      isReviewMode={isReviewMode}
+                      dragging={drag.id === object.id}
+                      dropHint={drag.overId === object.id ? drag.zone : null}
+                      relationshipCount={relationCounts.get(Number(contourId)) || 0}
+                      reworkPoints={reworkPoints}
+                      onOpenRework={() => {
+                        if (contourId != null) openReworkGroup(contourId);
+                      }}
+                      onShowRelationships={() => setRightTab('relationships')}
+                      onToggleExpand={() => toggleCollapsed(object.id)}
+                      onSelect={(event) => {
+                        if (event.shiftKey || event.metaKey || event.ctrlKey) {
+                          actions.toggleSelection(object);
+                          return;
+                        }
+                        // Focus mode is only entered for labelled objects; an
+                        // unlabelled one opens the picker instead of failing.
+                        actions.selectAndFrame(object, { focus: true }).then((result) => {
+                          if (result === 'needs-label') openLabelPicker([object]);
+                        });
+                      }}
+                      onDoubleClick={() => actions.refine(object)}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        if (!selectedIds.includes(object.id)) selectObject(object.id);
+                        showContextMenu(event.clientX, event.clientY, object.id);
+                      }}
+                      onHover={setHoveredId}
+                      onToggleHidden={() => toggleHidden(object.id)}
+                      onAssignLabel={() => openLabelPicker([object])}
+                      onDiscard={() => actions.remove(object)}
+                      onSendBack={() => setSendBackFor(object)}
+                      onRefine={() => actions.refine(object)}
+                      onDelete={() =>
+                        setConfirm({
+                          title: 'Delete this object?',
+                          body: `“${object.label || `Object #${object.id}`}” is removed from the image. This cannot be undone.`,
+                          confirmLabel: 'Delete',
+                          onConfirm: async () => {
+                            await actions.remove(object);
+                            setConfirm(null);
+                          },
+                        })
+                      }
+                      onShowStats={(event) => {
+                        const rect = event?.currentTarget?.getBoundingClientRect?.();
+                        setStatsFor({
+                          object,
+                          anchor: rect
+                            ? { top: rect.top + rect.height / 2, left: rect.left - 8 }
+                            : null,
+                        });
+                      }}
+                      onDragStart={handleDragStart(object)}
+                      onDragOver={handleDragOver(object)}
+                      onDrop={handleDrop(object)}
+                      onDragEnd={() => setDrag({ id: null, overId: null, zone: null })}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>
-
-          <div className="mt-[6px] mb-[7px]">
-            <Legend />
-          </div>
-
-          {rows.length === 0 ? (
-            <div className="py-[26px] text-center rounded-9 border border-ln2 bg-well">
-              <Layers size={22} className="mx-auto mb-[8px] text-t3" />
-              <p className="text-row font-semibold text-t2">No objects yet</p>
-              <p className="mt-[3px] text-meta text-t3">
-                Draw a shape or run a model to add one
-              </p>
-            </div>
-          ) : (
-            <div role="tree" className="flex flex-col gap-[1px]">
-              {rows.map(({ object, depth, hasChildren, expanded }) => (
-                <ObjectRow
-                  key={object.id}
-                  object={object}
-                  depth={depth}
-                  hasChildren={hasChildren}
-                  expanded={expanded}
-                  selected={selectedIds.includes(object.id)}
-                  hovered={hoveredId === object.id}
-                  hidden={!!hiddenIds[object.id]}
-                  color={colorFor(object)}
-                  canEdit={canEdit}
-                  canDelete={canDelete}
-                  canSendBack={canSendBack && !!currentMaskId}
-                  isReviewMode={isReviewMode}
-                  dragging={drag.id === object.id}
-                  dropHint={drag.overId === object.id ? drag.zone : null}
-                  relationshipCount={relationCounts.get(Number(getContourId(object))) || 0}
-                  onShowRelationships={() => setRightTab('relationships')}
-                  onToggleExpand={() => toggleCollapsed(object.id)}
-                  onSelect={(event) => {
-                    if (event.shiftKey || event.metaKey || event.ctrlKey) {
-                      actions.toggleSelection(object);
-                      return;
-                    }
-                    // Focus mode is only entered for labelled objects; an
-                    // unlabelled one opens the picker instead of failing.
-                    actions.selectAndFrame(object, { focus: true }).then((result) => {
-                      if (result === 'needs-label') openLabelPicker([object]);
-                    });
-                  }}
-                  onDoubleClick={() => actions.refine(object)}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    if (!selectedIds.includes(object.id)) selectObject(object.id);
-                    showContextMenu(event.clientX, event.clientY, object.id);
-                  }}
-                  onHover={setHoveredId}
-                  onToggleHidden={() => toggleHidden(object.id)}
-                  onAssignLabel={() => openLabelPicker([object])}
-                  onDiscard={() => actions.remove(object)}
-                  onSendBack={() => setSendBackFor(object)}
-                  onRefine={() => actions.refine(object)}
-                  onDelete={() =>
-                    setConfirm({
-                      title: 'Delete this object?',
-                      body: `“${object.label || `Object #${object.id}`}” is removed from the image. This cannot be undone.`,
-                      confirmLabel: 'Delete',
-                      onConfirm: async () => {
-                        await actions.remove(object);
-                        setConfirm(null);
-                      },
-                    })
-                  }
-                  onShowStats={(event) => {
-                    const rect = event?.currentTarget?.getBoundingClientRect?.();
-                    setStatsFor({
-                      object,
-                      anchor: rect
-                        ? { top: rect.top + rect.height / 2, left: rect.left - 8 }
-                        : null,
-                    });
-                  }}
-                  onDragStart={handleDragStart(object)}
-                  onDragOver={handleDragOver(object)}
-                  onDrop={handleDrop(object)}
-                  onDragEnd={() => setDrag({ id: null, overId: null, zone: null })}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        )}
       </div>
+
+      <span className="sr-only" role="status">{announcement}</span>
 
       {/* The selected object's attributes, docked under the tree. */}
       <AttributesSection />

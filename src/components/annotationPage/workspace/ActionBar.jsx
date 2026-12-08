@@ -45,6 +45,7 @@ import { SEND_BACK_HOLD_MS, sameOutline } from '../canvas/reviewFeedback';
 import useAiTools from '../../../hooks/useAiTools';
 import useAISegmentation from '../../../hooks/useAISegmentation';
 import annotationSession from '../../../services/annotationSession';
+import useAnnotationStore from '../../../stores/useAnnotationStore';
 import { useToast } from '../../../contexts/ToastContext';
 import {
   useAIPrompts,
@@ -255,7 +256,15 @@ const ActionBar = () => {
   /** Show a verdict on the review target on the canvas (ReviewFeedbackLayer). */
   const markTarget = (target, kind, extra = {}) => {
     if (!target || currentMaskId == null) return;
-    markVerdict({ kind, maskId: currentMaskId, contourId: getContourId(target), ...extra });
+    markVerdict({
+      kind,
+      maskId: currentMaskId,
+      contourId: getContourId(target),
+      ...(kind === 'sentBack'
+        ? { rejectionVersion: useAnnotationStore.getState().rejections.version }
+        : {}),
+      ...extra,
+    });
   };
 
   // Keep the queue index in range as objects are approved or removed.
@@ -448,6 +457,7 @@ const ActionBar = () => {
         reason: reason.reason,
         contourId: Number(getContourId(reviewTarget)),
       });
+      useAnnotationStore.getState().bumpRejections();
       addToast({ message: `Sent back: ${reason.title}.` });
       markTarget(reviewTarget, 'sentBack', { reason: reason.title });
       // When the session moves to another image next, wait so the change is seen.
@@ -534,6 +544,14 @@ const ActionBar = () => {
         target.tagName === 'TEXTAREA' ||
         target.tagName === 'SELECT' ||
         target.isContentEditable
+      ) {
+        return;
+      }
+      // Let focused buttons/links/controls (such as the Objects panel rework
+      // queue) handle Enter normally instead of hijacking it to approve.
+      if (
+        isAccept &&
+        target.closest?.('button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"], [role="treeitem"]')
       ) {
         return;
       }

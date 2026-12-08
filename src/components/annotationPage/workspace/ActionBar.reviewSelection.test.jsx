@@ -9,6 +9,7 @@ import { initialState } from '../../../stores/initialState';
 const mockSpotlightObject = vi.fn();
 const mockFrameObjectIfHardToSee = vi.fn();
 const mockMarkReviewed = vi.fn();
+const mockAddShapes = vi.fn();
 
 vi.mock('./useObjectActions', () => ({
   default: () => ({
@@ -30,7 +31,7 @@ vi.mock('./useLabelAssignment', () => ({
 }));
 
 vi.mock('./useAddShapesAsObjects', () => ({
-  default: () => ({ isAdding: false, addShapes: vi.fn() }),
+  default: () => ({ isAdding: false, addShapes: mockAddShapes }),
 }));
 
 vi.mock('./useSupportedPromptTypes', () => ({
@@ -168,5 +169,57 @@ describe('ActionBar standalone review selection', () => {
 
     expect(selectionCalls).toEqual(['clearSelection', 'selectObject:102']);
     expect(useAnnotationStore.getState().objects.selected).toEqual([102]);
+  });
+
+  it('does not hijack Enter to approve the review target when a button outside the bar has focus', () => {
+    render(
+      <>
+        <ActionBar />
+        <button type="button">Needs rework</button>
+      </>,
+      {
+        wrapper: ({ children }) => (
+          <MemoryRouter initialEntries={['/dataset/42/annotate/9']}>
+            <Routes>
+              <Route path="/dataset/:datasetId/annotate/:imageId" element={children} />
+            </Routes>
+          </MemoryRouter>
+        ),
+      }
+    );
+
+    const externalButton = screen.getByRole('button', { name: 'Needs rework' });
+    externalButton.focus();
+
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    externalButton.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(mockMarkReviewed).not.toHaveBeenCalled();
+  });
+
+  it('commits addable prompt shapes with Shift+Enter in Annotate mode', () => {
+    act(() => {
+      useAnnotationStore.setState((state) => ({
+        workspace: { ...state.workspace, mode: 'annotate' },
+        aiAnnotation: {
+          ...state.aiAnnotation,
+          prompts: [{ id: 'p1', type: 'polygon', points: [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]] }],
+        },
+      }));
+    });
+
+    renderActionBar();
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(mockAddShapes).toHaveBeenCalledTimes(1);
   });
 });
