@@ -13,11 +13,14 @@ import * as imagesApi from '../../../api/images';
 import * as metadataApi from '../../../api/image_metadata';
 import * as labelSpaceApi from '../../../api/label_space';
 import * as quantificationApi from '../../../api/quantifications';
+import * as derivedMetricsApi from '../../../api/derivedMetrics';
+import * as labelsApi from '../../../api/labels';
 import * as calibrationApi from '../../../api/calibration';
 import * as scaleApi from '../../../api/scale';
 import * as membersApi from '../../../api/members';
 import * as stacksApi from '../../../api/stacks';
 import { countLabels, splitQueuedFiles } from './wizardModel';
+import { labelIdsByName, resolveDerived } from './annotationPlanModel';
 
 export const defaultApi = {
   createDataset: datasetsApi.createDataset,
@@ -26,6 +29,8 @@ export const defaultApi = {
   importDatasetMetadataCsv: metadataApi.importDatasetMetadataCsv,
   applyLabelSpace: labelSpaceApi.applyLabelSpace,
   createQuantificationProfile: quantificationApi.createQuantificationProfile,
+  fetchLabels: labelsApi.fetchLabels,
+  createDerivedMetric: derivedMetricsApi.createDerivedMetric,
   setDatasetCalibrationDefaults: calibrationApi.setDatasetCalibrationDefaults,
   applyScaleToDataset: scaleApi.applyScaleToDataset,
   updateDatasetSettings: membersApi.updateDatasetSettings,
@@ -40,6 +45,7 @@ export const TASKS = [
   { id: 'stacks', label: 'Upload OCT volumes' },
   { id: 'metadata', label: 'Image metadata' },
   { id: 'quantification', label: 'Quantification profile' },
+  { id: 'derived', label: 'Derived measurements' },
   { id: 'calibration', label: 'Calibration profile' },
   { id: 'settings', label: 'Annotation and review settings' },
   { id: 'access', label: 'Access & roles' },
@@ -165,6 +171,25 @@ export async function createDatasetFromDraft(draft, {
       entries: metrics.map((metricKey) => ({ metric_key: metricKey, params: {}, label_ids: null })),
     });
     return `${metrics.length} metric${metrics.length === 1 ? '' : 's'}`;
+  });
+
+  // Formulas from an annotation plan name their labels; the labels exist by now.
+  await run('derived', async () => {
+    const definitions = draft.quantification.derived || [];
+    if (!definitions.length) return null;
+    const ids = labelIdsByName((await api.fetchLabels(datasetId))?.labels?.root_level_labels);
+    const failed = [];
+    for (const definition of definitions) {
+      try {
+        await api.createDerivedMetric(datasetId, resolveDerived(definition, ids));
+      } catch (error) {
+        failed.push(`${definition.name}: ${message(error)}`);
+      }
+    }
+    if (failed.length === definitions.length) throw new Error(failed.join('; '));
+    const created = definitions.length - failed.length;
+    const summary = `${created} formula${created === 1 ? '' : 's'}`;
+    return failed.length ? partly(`${summary}; failed: ${failed.join('; ')}`) : summary;
   });
 
   await run('calibration', async () => {
