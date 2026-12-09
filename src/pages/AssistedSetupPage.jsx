@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useDropzone } from 'react-dropzone';
-import { ArrowLeft, FileSpreadsheet, Loader2, MessagesSquare, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, Loader2, Trash2, Upload } from 'lucide-react';
 import { createDataset, deleteDataset } from '../api/datasets';
 import { uploadImage } from '../api/images';
 import { importDatasetMetadataCsv } from '../api/image_metadata';
@@ -10,6 +10,7 @@ import { getLabelSpaceConfig } from '../api/label_space';
 import { splitQueuedFiles } from '../components/datasets/creation/wizardModel';
 import { IssueTag } from '../components/datasets/creation/ui';
 import SetupChat from '../components/datasets/assistant/SetupChat';
+import DatasetGalleryHeader from '../components/datasets/gallery/DatasetGalleryHeader';
 import readableError from '../utils/readableError';
 
 const PHASES = [
@@ -194,33 +195,7 @@ const AssistedSetupPage = () => {
 
   return (
     <div className="h-screen flex flex-col bg-well">
-      <header className="shrink-0 flex flex-wrap items-center gap-4 px-6 py-4 border-b border-ln bg-p1">
-        <button type="button" onClick={() => navigate('/datasets')} className="text-t3 hover:text-t1" aria-label="Back to datasets">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div className="flex items-center gap-2 font-semibold text-t1">
-          <MessagesSquare className="w-5 h-5 text-ac" aria-hidden="true" /> New dataset with the assistant
-        </div>
-        <ol className="flex items-center gap-2 text-sm">
-          {PHASES.map((step, index) => (
-            <li key={step.id} className={`px-2.5 py-1 rounded-full ${step.id === phase ? 'bg-acS text-ac font-medium' : 'text-t3'}`}>
-              {index + 1}. {step.title}
-            </li>
-          ))}
-        </ol>
-        <div className="flex-1" />
-        <button type="button" onClick={cancel} disabled={cancelling}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-t2 hover:text-err hover:bg-errBg">
-          {cancelling ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-          {datasetId ? 'Cancel and delete' : 'Cancel'}
-        </button>
-        {datasetId && phase === 'chat' && (
-          <button type="button" onClick={() => navigate(`/dataset/${datasetId}/datamanagement`)}
-            className="px-4 py-1.5 rounded-lg bg-accent text-onAccent text-sm font-medium">
-            Done
-          </button>
-        )}
-      </header>
+      <DatasetGalleryHeader title="New dataset with the assistant" />
       <main className={`flex-1 min-h-0 px-6 ${phase === 'chat' ? 'py-4 overflow-y-auto 2xl:overflow-hidden' : 'py-10 overflow-y-auto'}`}>
         {config && !config.enabled && (
           <p className="mx-auto max-w-3xl mb-6 p-3 rounded-lg border border-warnLn bg-warnBg text-sm text-t2">
@@ -237,6 +212,32 @@ const AssistedSetupPage = () => {
         )}
         {phase === 'chat' && <SetupChat datasetId={datasetId} />}
       </main>
+      <footer className="shrink-0 border-t border-ln bg-p1 px-6 py-3 flex flex-wrap items-center gap-4">
+        <button type="button" onClick={() => navigate('/datasets/new')} className="inline-flex items-center gap-2 text-sm text-t2 hover:text-t1">
+          <ArrowLeft className="w-4 h-4" /> Wizard
+        </button>
+        <ol className="flex items-center gap-2 text-sm" aria-label="Steps">
+          {PHASES.map((step, index) => (
+            <li key={step.id} aria-current={step.id === phase ? 'step' : undefined}
+              className={`px-2.5 py-1 rounded-full ${step.id === phase ? 'bg-acS text-ac font-medium' : 'text-t3'}`}>
+              {index + 1}. {step.title}
+            </li>
+          ))}
+        </ol>
+        <div className="ml-auto flex items-center gap-3">
+          <button type="button" onClick={cancel} disabled={cancelling}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-t2 hover:text-err hover:bg-errBg">
+            {cancelling ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+            {datasetId ? 'Cancel and delete' : 'Cancel'}
+          </button>
+          {datasetId && phase === 'chat' && (
+            <button type="button" onClick={() => navigate(`/dataset/${datasetId}/datamanagement`)}
+              className="px-4 py-1.5 rounded-lg bg-accent text-onAccent text-sm font-medium">
+              Done
+            </button>
+          )}
+        </div>
+      </footer>
     </div>
   );
 };

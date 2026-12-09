@@ -1,18 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useDataset } from '../contexts/DatasetContext';
 import { usePermissions } from '../hooks/usePermissions';
-import { GLOBAL_ROLE_LABELS } from '../utils/permissions';
 import { BASE_PATH } from '../api/config';
 import { getMetricsCatalog } from '../api/quantifications';
 import { fetchCalibrationKinds } from '../api/calibration';
 import { getLabelSpaceConfig } from '../api/label_space';
 import { DEFAULT_STACK_EXTENSIONS, fetchStackFormats, isStackFileName } from '../api/stacks';
-import Wordmark from '../components/Wordmark';
-import DocsLink from '../components/ui/DocsLink';
-import ThemeToggle from '../components/ui/ThemeToggle';
+import DatasetGalleryHeader from '../components/datasets/gallery/DatasetGalleryHeader';
 import StepRail from '../components/datasets/creation/StepRail';
 import SetupSummary from '../components/datasets/creation/SetupSummary';
 import CreationProgress from '../components/datasets/creation/CreationProgress';
@@ -67,7 +64,7 @@ const NewDatasetPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { datasets, fetchDatasets } = useDataset();
-  const { canCreateDatasets, globalRole, isAdmin } = usePermissions();
+  const { canCreateDatasets, isAdmin } = usePermissions();
 
   const [restored] = useState(readStoredDraft);
   const [draft, dispatch] = useReducer(draftReducer, undefined, () => restored || initialDraft());
@@ -223,24 +220,7 @@ const NewDatasetPage = () => {
 
   return (
     <div className="h-screen flex flex-col bg-well">
-      <header className="bg-p1 border-b border-ln shrink-0">
-        <div className="px-6 py-4 flex items-center justify-between">
-          <button type="button" onClick={() => navigate('/')} className="text-2xl font-semibold tracking-tight text-t1 hover:text-ac">
-            <Wordmark />
-          </button>
-          <div className="flex items-center gap-3">
-            {user && (
-              <span className="hidden sm:flex items-center gap-2 px-3 py-1.5 text-sm text-t3">
-                <User className="w-4 h-4" />
-                <span className="font-medium text-t2">{user.display_name || user.username}</span>
-                <span className="px-2 py-0.5 rounded-full bg-hv text-xs text-t2">{GLOBAL_ROLE_LABELS[globalRole]?.label || globalRole}</span>
-              </span>
-            )}
-            <DocsLink className="flex items-center gap-2 bg-hv hover:bg-hv2 text-t2 hover:text-t1 py-2 px-4 rounded-lg transition-colors" />
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
+      <DatasetGalleryHeader title="New dataset" />
 
       <div className="flex-1 flex min-h-0">
         {phase === 'edit' && (

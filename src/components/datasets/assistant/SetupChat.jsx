@@ -135,7 +135,7 @@ const SetupChat = ({ datasetId }) => {
       </div>
 
       <section {...getRootProps()} aria-label="Chat"
-        className={`relative flex flex-col min-h-0 h-[calc(100vh-9rem)] 2xl:h-full rounded-xl border bg-well ${isDragActive ? 'border-ac' : 'border-ln'}`}>
+        className={`relative flex flex-col min-h-0 h-[calc(100vh-12rem)] 2xl:h-full rounded-xl border bg-well ${isDragActive ? 'border-ac' : 'border-ln'}`}>
         <input {...getInputProps()} aria-label="Attach files" />
         {isDragActive && (
           <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-acS/80 text-ac font-medium">
