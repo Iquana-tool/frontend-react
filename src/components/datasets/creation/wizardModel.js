@@ -172,7 +172,8 @@ export const templateById = (id) => BUILTIN_TEMPLATES.find((template) => templat
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_STEP_VALUES = {
-  quantification: { metrics: [...GEOMETRY] },
+  // `derived`: formulas from an annotation plan, with labels by name (see annotationPlanModel).
+  quantification: { metrics: [...GEOMETRY], derived: [] },
   calibration: {
     scale: { enabled: true, mode: 'per_image', scaleX: '', scaleY: '', unit: 'mm' },
     response: { enabled: false, strategy: 'gray_wedge', card: null },
@@ -505,8 +506,18 @@ export function summarizeMetadataCsv(text, imageNames) {
   const queued = new Set(imageNames.map((name) => name.toLowerCase()));
   const rows = lines.slice(1).map(splitCsvLine);
   const matched = rows.filter((row) => queued.has(String(row[nameColumn] || '').toLowerCase())).length;
+  // A few distinct values and a guessed type per column, for the annotation-plan assistant.
+  const columns = header
+    .map((key, index) => ({ key, index }))
+    .filter(({ index }) => index !== nameColumn)
+    .map(({ key, index }) => {
+      const values = rows.map((row) => String(row[index] ?? '').trim()).filter(Boolean);
+      const numeric = values.length > 0 && values.every((value) => value !== '' && Number.isFinite(Number(value)));
+      return { key, value_type: numeric ? 'number' : 'categorical', samples: [...new Set(values)].slice(0, 5) };
+    });
   return {
-    keys: header.filter((_, index) => index !== nameColumn),
+    keys: columns.map((column) => column.key),
+    columns,
     rowCount: rows.length,
     matched,
   };
