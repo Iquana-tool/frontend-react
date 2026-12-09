@@ -15,9 +15,18 @@ const PLACEMENT = {
   right: 'left-[44px] top-[2px]',
   bottom: 'top-[34px] left-1/2 -translate-x-1/2',
   bottomRight: 'top-[34px] right-0',
+  bottomRightTight: 'top-[22px] right-0',
 };
 
-const Tooltip = ({ label, shortcut, placement = 'right', disabled = false, children }) => {
+const Tooltip = ({
+  label,
+  shortcut,
+  placement = 'right',
+  disabled = false,
+  wrap = false,
+  compact = false,
+  children,
+}) => {
   const [open, setOpen] = useState(false);
 
   return (
@@ -33,9 +42,17 @@ const Tooltip = ({ label, shortcut, placement = 'right', disabled = false, child
         <div
           role="tooltip"
           data-guide-float=""
-          className={`absolute z-[90] flex items-center gap-[7px] h-7 px-[9px] rounded-7 bg-tip border border-ln2 shadow-tip animate-dcFade pointer-events-none whitespace-nowrap ${PLACEMENT[placement]}`}
+          className={`absolute z-[90] flex items-center gap-[7px] rounded-7 bg-tip border border-ln2 shadow-tip animate-dcFade pointer-events-none ${
+            compact
+              ? 'w-max max-w-[200px] px-[7px] py-[4px] whitespace-normal leading-[1.3]'
+              : wrap
+                ? 'w-max max-w-[220px] px-[9px] py-[5px] whitespace-normal leading-[1.35]'
+                : 'h-7 px-[9px] whitespace-nowrap'
+          } ${PLACEMENT[placement]}`}
         >
-          <span className="text-btn font-semibold text-onTip">{label}</span>
+          <span className={`${compact ? 'text-meta font-medium' : 'text-btn font-semibold'} text-onTip`}>
+            {label}
+          </span>
           {shortcut && <Kbd tone="tip">{shortcut}</Kbd>}
         </div>
       )}

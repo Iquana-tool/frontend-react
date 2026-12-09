@@ -402,3 +402,12 @@ export const useBeginInferenceRun = () => useAnnotationStore(state => state.begi
 export const useAckInferenceRun = () => useAnnotationStore(state => state.ackInferenceRun);
 export const useEndInferenceRun = () => useAnnotationStore(state => state.endInferenceRun);
 export const useClearInferenceRun = () => useAnnotationStore(state => state.clearInferenceRun);
+
+// Rework rejections selectors (see slices/rejectionsSlice.js)
+export const useRejectionsList = () => useAnnotationStore(state => state.rejections.items);
+export const useRejectionsLoading = () => useAnnotationStore(state => state.rejections.loading);
+export const useRejectionsError = () => useAnnotationStore(state => state.rejections.error);
+export const useRejectionsSourceKey = () => useAnnotationStore(state => state.rejections.sourceKey);
+export const useRejectionsVersion = () => useAnnotationStore(state => state.rejections.version);
+export const useRejectionsLoadedVersion = () => useAnnotationStore(state => state.rejections.loadedVersion);
+export const useBumpRejections = () => useAnnotationStore(state => state.bumpRejections);

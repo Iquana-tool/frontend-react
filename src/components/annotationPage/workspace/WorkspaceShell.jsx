@@ -29,10 +29,9 @@ import CorrectionBar from '../../correction/CorrectionBar';
 import ReviewSessionBar from '../../review/ReviewSessionBar';
 import CompletenessCard from '../../review/CompletenessCard';
 import { useReviewSession } from '../../../contexts/ReviewSessionContext';
-import RejectionBanner from '../RejectionBanner';
 import useAnnotationKeyboardShortcuts from '../../../hooks/useAnnotationKeyboardShortcuts';
 import useSceneGraph from '../../../hooks/useSceneGraph';
-import { useDataset } from '../../../contexts/DatasetContext';
+import { useRejectionsSync } from '../../../hooks/useRejections';
 import useAnnotationStore from '../../../stores/useAnnotationStore';
 import { PHASE_MAP, getPhase } from '../../../utils/imageStatus';
 import '../../../styles/workspace.css';
@@ -44,7 +43,6 @@ import {
   useLeftDrawerContent,
   useFilmstripOpen,
   useCurrentImageId,
-  useCurrentMaskId,
   useCurrentTool,
   useCalibrationEntries,
   useActiveCalibrationKind,
@@ -125,8 +123,6 @@ const WorkspaceShellContent = () => {
   const canvasAreaRef = useRef(null);
   const filmstripOpen = useFilmstripOpen();
   const currentImageId = useCurrentImageId();
-  const maskId = useCurrentMaskId();
-  const stackId = useAnnotationStore((state) => state.images.currentImage?.stackId ?? null);
   const currentTool = useCurrentTool();
   const { railTool, setRailTool } = useRailTools();
   const calibrationEntries = useCalibrationEntries();
@@ -134,7 +130,6 @@ const WorkspaceShellContent = () => {
   const setActiveCalibrationKind = useSetActiveCalibrationKind();
   const setWorkspaceMode = useSetWorkspaceMode();
   const resetForImage = useResetWorkspaceForImage();
-  const { datasets } = useDataset();
   const { datasetId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const reviewSession = useReviewSession();
@@ -156,6 +151,8 @@ const WorkspaceShellContent = () => {
   // The image's attributes and named relationships, for the canvas edges, the
   // Relationships tab and the Attributes section.
   useSceneGraph();
+  // Open rework rejections for the active mask or stack, shown inside the Objects panel.
+  useRejectionsSync({ watchStackSettle: true });
   useSliceWheel(canvasAreaRef);
 
   // Per-image view state (hidden rows, manual ordering, collapse) must not
@@ -206,10 +203,6 @@ const WorkspaceShellContent = () => {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, setWorkspaceMode]);
 
-  // RejectionBanner permission-checks against the dataset the route names —
-  // `currentDataset` may still be the previously opened one.
-  const dataset = datasets?.find((d) => String(d.id) === String(datasetId)) || null;
-
   // The workspace modes are the workflow phases, so the mode's colour comes
   // straight from the phase palette rather than a second table here.
   const modePhase = getPhase(mode) || PHASE_MAP.annotate;
@@ -223,14 +216,7 @@ const WorkspaceShellContent = () => {
 
         {reviewSessionHere ? <ReviewSessionBar /> : mode === 'review' && <ReviewBanner />}
 
-        {/* Annotator-facing review feedback and the correction queue. Both render
-            nothing unless there is something to show, so they cost nothing in
-            ordinary annotation work. */}
-        {/* Keyed to the scan on a stack, so stepping through slices neither reloads
-            it nor lets it blink out while the next slice's mask is looked up. */}
-        {stackId != null
-          ? <RejectionBanner stackId={stackId} dataset={dataset} />
-          : maskId && <RejectionBanner maskId={maskId} dataset={dataset} />}
+        {/* Guided correction queue (renders nothing when no session is active). */}
         <CorrectionBar />
 
         <div className="flex-1 min-h-0 flex">
