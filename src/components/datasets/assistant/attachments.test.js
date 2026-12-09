@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { attachmentKind, attachmentMessage, processAttachments } from './attachments';
+import { attachmentKind, attachmentMessage, metadataNote, processAttachments } from './attachments';
 
 const file = (name, text = '') => new File([text], name);
 const isStackFile = (name) => name.endsWith('.vol');
@@ -24,7 +24,7 @@ describe('chat attachments', () => {
 
     expect(calls).toEqual(['image a.png', 'stack eye.vol', 'csv meta.csv']);
     expect(result.notes).toEqual([
-      'uploaded 1 image', 'uploaded 1 volume', 'imported metadata from meta.csv (2 image(s) tagged)',
+      'uploaded 1 image', 'uploaded 1 volume', 'imported metadata from meta.csv: 2 image(s) tagged',
       'could not use x.pdf (not an image, volume, CSV or text file)',
     ]);
     expect(result.documents).toEqual([{ name: 'notes.txt', text: 'Heated tanks: 2, 4.' }]);
@@ -33,5 +33,12 @@ describe('chat attachments', () => {
   test('the message carries the text, what happened and the documents', () => {
     expect(attachmentMessage('See the notes.', { notes: ['uploaded 3 images'], documents: [{ name: 'n.txt', text: 'Tank 2 heated.' }] }))
       .toBe('See the notes.\n\n(Attached files: uploaded 3 images.)\n\n--- n.txt ---\nTank 2 heated.');
+  });
+  test('a metadata import that matched nothing still tells the columns and why', () => {
+    expect(metadataNote('meta.csv', {
+      matched: 0, columns: [{ key: 'ColonyID' }, { key: 'Timepoint' }],
+      unmatched_count: 55, unmatched: ['a_T0.JPG', 'b_T0.JPG'], missing_from_file: ['a_T0_1.JPG'],
+    })).toBe('imported metadata from meta.csv: 0 image(s) tagged; columns ColonyID, Timepoint; '
+      + "55 row(s) named no image of the dataset, e.g. \"a_T0.JPG\", \"b_T0.JPG\"; the dataset's images are named like \"a_T0_1.JPG\"");
   });
 });

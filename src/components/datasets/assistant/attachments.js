@@ -28,6 +28,26 @@ export const attachmentKind = (file, isStackFile) => {
 };
 
 /**
+ * What a metadata import did, for the assistant: the columns, how many images got values,
+ * and examples of rows that matched no image. Without the columns the assistant could not
+ * talk about the file when nothing matched, because only matched values are stored.
+ */
+export const metadataNote = (name, result) => {
+  const matched = result?.matched ?? 0;
+  const columns = (result?.columns || []).map((column) => column.key || column.column || column).filter(Boolean);
+  const parts = [`imported metadata from ${name}: ${matched} image(s) tagged`];
+  if (columns.length) parts.push(`columns ${columns.join(', ')}`);
+  if (result?.unmatched_count) {
+    const examples = (result.unmatched || []).slice(0, 3).map((value) => `"${value}"`).join(', ');
+    parts.push(`${result.unmatched_count} row(s) named no image of the dataset, e.g. ${examples}`);
+  }
+  if (!matched && result?.missing_from_file?.length) {
+    parts.push(`the dataset's images are named like "${result.missing_from_file[0]}"`);
+  }
+  return parts.join('; ');
+};
+
+/**
  * Process attached files in order: data first, then metadata (it needs the images).
  *
  * @returns {Promise<{notes: string[], documents: Array<{name: string, text: string}>}>}
@@ -75,7 +95,7 @@ export async function processAttachments(files, datasetId, {
   for (const file of groups.metadata) {
     try {
       const result = await api.importDatasetMetadataCsv(datasetId, file, { dryRun: false });
-      notes.push(`imported metadata from ${file.name} (${result?.matched ?? 0} image(s) tagged)`);
+      notes.push(metadataNote(file.name, result));
     } catch (error) {
       notes.push(`could not import ${file.name}: ${error?.message || error}`);
     }
