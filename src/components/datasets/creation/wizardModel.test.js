@@ -153,6 +153,16 @@ describe('metadata CSV preview', () => {
       .toMatchObject({ keys: ['site', 'depth'], rowCount: 3, matched: 2 });
   });
 
+  it('reads semicolon and tab files, as European Excel and other tools write them', () => {
+    expect(summarizeMetadataCsv('File Name;tank;treatment\na.png;T1;heat\n', ['a.png']))
+      .toMatchObject({ keys: ['tank', 'treatment'], matched: 1 });
+    expect(summarizeMetadataCsv('image_name\ttank\na.png\tT1\n', ['a.png']))
+      .toMatchObject({ keys: ['tank'], matched: 1 });
+    // A comma inside a quoted semicolon cell does not change the delimiter.
+    expect(summarizeMetadataCsv('file_name;"note, long";x\na.png;"a, b";1\n', ['a.png']))
+      .toMatchObject({ keys: ['note, long', 'x'], matched: 1 });
+  });
+
   it('keeps a few distinct values and a guessed type per column', () => {
     const csv = 'file_name,treatment,depth\na.png,heat,3\nb.png,control,5.5\nc.png,heat,\n';
     expect(summarizeMetadataCsv(csv, []).columns).toEqual([
