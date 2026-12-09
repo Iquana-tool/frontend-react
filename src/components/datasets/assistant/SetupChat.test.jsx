@@ -155,4 +155,16 @@ describe('SetupChat', () => {
       content: '--- notes.txt ---\nTank 2 heated.', shareImages: false,
     }));
   });
+  test('a failed send gives the text back', async () => {
+    assistantApi.getSetupAssistant.mockResolvedValue(state({ messages: [greeting] }));
+    assistantApi.sendSetupMessage.mockRejectedValue(new Error('The LLM provider refused this request.'));
+    renderChat();
+    await screen.findByText(/I think these are coral fragments/);
+
+    fireEvent.change(screen.getByLabelText('Message to the assistant'), { target: { value: 'Colour across time points' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(/provider refused/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Message to the assistant')).toHaveValue('Colour across time points');
+  });
 });

@@ -60,13 +60,14 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
   }, []);
   const isStackFile = useCallback((name) => isStackFileName(name, stackExtensions), [stackExtensions]);
 
-  const run = useCallback(async (work) => {
+  const run = useCallback(async (work, onError) => {
     setBusy('thinking');
     setError(null);
     try {
       setState(await work());
     } catch (exc) {
       setError(readableError(exc, 'The assistant could not answer.'));
+      onError?.();
     } finally {
       setBusy(null);
     }
@@ -85,12 +86,18 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
 
   useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: 'smooth' }); }, [state?.messages?.length, busy]);
 
-  const post = (content, shareImages = false) => {
+  const post = (content, shareImages = false, typed = null) => {
+    const pendingId = `pending-${Date.now()}`;
     setState((current) => current && {
       ...current,
-      messages: [...current.messages, { id: `pending-${Date.now()}`, role: 'user', content, image_ids: [] }],
+      messages: [...current.messages, { id: pendingId, role: 'user', content, image_ids: [] }],
     });
-    run(() => sendSetupMessage(datasetId, { content, shareImages }));
+    // A failed send is not stored by the server: drop the bubble and give the text back,
+    // so a refused or failed message can be rephrased instead of typed again.
+    run(() => sendSetupMessage(datasetId, { content, shareImages }), () => {
+      setState((current) => current && { ...current, messages: current.messages.filter((m) => m.id !== pendingId) });
+      if (typed) setText((current) => current || typed);
+    });
   };
 
   const send = async () => {
@@ -104,8 +111,9 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
       content = attachmentMessage(text, result);
       setFiles([]);
     }
+    const typed = text;
     setText('');
-    post(content);
+    post(content, false, typed);
   };
 
   const showImages = async () => {
