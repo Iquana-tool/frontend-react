@@ -167,6 +167,16 @@ export function useDatasetAccess(dataset, { enabled = true, onChange } = {}) {
     [dataset?.id, run]
   );
 
+  const setLlmImagesAllowed = useCallback(
+    (value) =>
+      run(
+        'settings',
+        () => api.updateDatasetSettings(dataset.id, { llmImagesAllowed: value }),
+        { fallbackError: 'Could not update the LLM image setting.', reload: false }
+      ),
+    [dataset?.id, run]
+  );
+
   return {
     role,
     members,
@@ -185,6 +195,7 @@ export function useDatasetAccess(dataset, { enabled = true, onChange } = {}) {
     revokeInvite,
     setIndependentReview,
     setDisabledAiTools,
+    setLlmImagesAllowed,
   };
 }
 

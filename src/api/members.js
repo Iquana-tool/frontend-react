@@ -185,10 +185,13 @@ export const acceptInvite = async (token) => {
  * `utils/aiTools.js`); an empty list switches every tool back on.
  *
  * @param {number} datasetId
- * @param {{requireIndependentReview?: boolean, disabledAiTools?: string[]}} settings
+ * `llmImagesAllowed` lets LLM features send the dataset's images to the provider.
+ *
+ * @param {number} datasetId
+ * @param {{requireIndependentReview?: boolean, disabledAiTools?: string[], llmImagesAllowed?: boolean}} settings
  */
 export const updateDatasetSettings = async (
-    datasetId, { requireIndependentReview, disabledAiTools } = {},
+    datasetId, { requireIndependentReview, disabledAiTools, llmImagesAllowed } = {},
 ) => {
     const params = {};
     if (requireIndependentReview !== undefined) {
@@ -196,6 +199,9 @@ export const updateDatasetSettings = async (
     }
     if (disabledAiTools !== undefined) {
         params.disabled_ai_tools = disabledAiTools.join(",");
+    }
+    if (llmImagesAllowed !== undefined) {
+        params.llm_images_allowed = llmImagesAllowed;
     }
     const url = buildUrl(API_BASE_URL, `/datasets/${datasetId}/settings`, params);
     const response = await fetch(url, { method: "PATCH", headers: getAuthHeaders() });

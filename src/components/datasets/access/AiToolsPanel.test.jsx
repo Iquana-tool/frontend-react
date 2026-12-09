@@ -42,6 +42,30 @@ describe('AiToolsPanel', () => {
     ));
   });
 
+  test('images for LLM assistants are off by default and saved on their own', async () => {
+    const setLlmImagesAllowed = vi.fn().mockResolvedValue({ success: true });
+    render(<AiToolsPanel access={{ busy: null, setDisabledAiTools: vi.fn(), setLlmImagesAllowed }}
+                         dataset={{ id: 1, disabled_ai_tools: '' }} />);
+
+    const images = screen.getByLabelText(/see images/);
+    expect(screen.getByLabelText(/^LLM assistants/)).toBeChecked();
+    expect(images).not.toBeChecked();
+
+    fireEvent.click(images);
+
+    await waitFor(() => expect(setLlmImagesAllowed).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(selectDataset).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, llm_images_allowed: true }),
+    ));
+  });
+
+  test('images cannot be allowed while LLM assistants are switched off', () => {
+    render(<AiToolsPanel access={{ busy: null, setDisabledAiTools: vi.fn(), setLlmImagesAllowed: vi.fn() }}
+                         dataset={{ id: 1, disabled_ai_tools: 'llm', llm_images_allowed: true }} />);
+
+    expect(screen.getByLabelText(/see images/)).toBeDisabled();
+  });
+
   test('a failed save puts the switch back', async () => {
     const setDisabledAiTools = vi.fn().mockResolvedValue(null);
     render(<AiToolsPanel access={{ busy: null, setDisabledAiTools }}

@@ -17,6 +17,7 @@ export const AI_TOOLS = [
   { id: 'training', label: 'Model training', hint: 'Train a model on this dataset' },
   { id: 'batch_inference', label: 'Batch inference', hint: 'Run models over the whole dataset' },
   { id: 'propagation', label: 'Propagation', hint: 'Carry an object from one slice of a scan to the others' },
+  { id: 'llm', label: 'LLM assistants', hint: 'Send label names, descriptions and metadata to an LLM, e.g. to draft a label space' },
 ];
 
 /** @param {Object|null} dataset @returns {Set<string>} */
