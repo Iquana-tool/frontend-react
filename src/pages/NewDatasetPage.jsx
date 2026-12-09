@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, MessagesSquare } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useDataset } from '../contexts/DatasetContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -155,7 +155,12 @@ const NewDatasetPage = () => {
     setSavedAt(null);
   };
 
-  const create = async () => {
+  /**
+   * Create the dataset from the draft. `then: 'chat'` continues in the setup assistant
+   * on the new dataset instead of showing the result: the way over from the manual rail
+   * to the chat, keeping everything filled in so far.
+   */
+  const create = async ({ then = 'result' } = {}) => {
     if (!draft.basics.title.trim()) {
       setCurrentIndex(1);
       return;
@@ -176,10 +181,14 @@ const NewDatasetPage = () => {
           },
         })),
       });
-      setResult(outcome);
-      setPhase('done');
       try { localStorage.removeItem(DRAFT_STORAGE_KEY); } catch { /* nothing kept */ }
       fetchDatasets?.();
+      if (then === 'chat') {
+        navigate(`/datasets/new/assistant?dataset=${outcome.datasetId}&phase=chat`);
+        return;
+      }
+      setResult(outcome);
+      setPhase('done');
     } catch (error) {
       setFatalError(error.message || 'Unknown error.');
       setPhase('failed');
@@ -304,6 +313,17 @@ const NewDatasetPage = () => {
                 )}
               </span>
               <div className="ml-auto flex items-center gap-4">
+                {labelSpaceConfig?.enabled && (
+                  <button type="button"
+                    onClick={() => (draft.basics.title.trim() ? create({ then: 'chat' }) : navigate('/datasets/new/assistant'))}
+                    title={draft.basics.title.trim()
+                      ? 'Creates the dataset with what you filled in so far and continues in the chat'
+                      : 'Set the dataset up in a chat with an LLM instead'}
+                    className="inline-flex items-center gap-2 text-t2 hover:text-t1 font-medium">
+                    <MessagesSquare className="w-4 h-4" />
+                    {draft.basics.title.trim() ? 'Create and continue in chat' : 'Continue in chat'}
+                  </button>
+                )}
                 {step.id === 'template' && (
                   <button type="button" onClick={() => { dispatch({ type: 'clearTemplate' }); goTo(1); }} className="text-t2 hover:text-t1 font-medium">
                     Skip — no template
@@ -321,7 +341,7 @@ const NewDatasetPage = () => {
                     Continue to {nextStep.title} <ArrowRight className="w-4 h-4" />
                   </button>
                 ) : (
-                  <button type="button" onClick={create} disabled={!draft.basics.title.trim()}
+                  <button type="button" onClick={() => create()} disabled={!draft.basics.title.trim()}
                     title={draft.basics.title.trim() ? undefined : 'Give the dataset a title in Basics first.'}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-accent text-onAccent font-medium hover:brightness-110 disabled:opacity-50">
                     <Check className="w-4 h-4" /> Create dataset

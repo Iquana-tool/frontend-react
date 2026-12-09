@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDropzone } from 'react-dropzone';
 import { ArrowLeft, FileSpreadsheet, Loader2, Trash2, Upload } from 'lucide-react';
 import { createDataset, deleteDataset } from '../api/datasets';
@@ -168,12 +168,18 @@ const UploadStep = ({ datasetId, onDone }) => {
  * The dataset is created in the first step so that files go straight into it and the
  * assistant can read what the server knows. Its id is kept in the URL, so a reload
  * continues where it left off. Cancelling deletes the dataset.
+ *
+ * At `/dataset/:datasetId/assistant` the same chat opens on an existing dataset (from
+ * its Configuration menu): straight to the chat, and leaving never deletes anything.
+ * Either way, "Continue manually" goes to the dataset's own pages.
  */
 const AssistedSetupPage = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const datasetId = params.get('dataset') ? Number(params.get('dataset')) : null;
-  const phase = datasetId ? (params.get('phase') === 'chat' ? 'chat' : 'upload') : 'name';
+  const { datasetId: existingId } = useParams();
+  const existing = Boolean(existingId);
+  const datasetId = existing ? Number(existingId) : (params.get('dataset') ? Number(params.get('dataset')) : null);
+  const phase = existing ? 'chat' : datasetId ? (params.get('phase') === 'chat' ? 'chat' : 'upload') : 'name';
   const [config, setConfig] = useState(null);
   const [cancelling, setCancelling] = useState(false);
 
@@ -195,7 +201,7 @@ const AssistedSetupPage = () => {
 
   return (
     <div className="h-screen flex flex-col bg-well">
-      <DatasetGalleryHeader title="New dataset with the assistant" />
+      <DatasetGalleryHeader title={existing ? 'Setup assistant' : 'New dataset with the assistant'} />
       <main className={`flex-1 min-h-0 px-6 ${phase === 'chat' ? 'py-4 overflow-y-auto 2xl:overflow-hidden' : 'py-10 overflow-y-auto'}`}>
         {config && !config.enabled && (
           <p className="mx-auto max-w-3xl mb-6 p-3 rounded-lg border border-warnLn bg-warnBg text-sm text-t2">
@@ -210,12 +216,21 @@ const AssistedSetupPage = () => {
             <UploadStep datasetId={datasetId} onDone={() => setParams({ dataset: String(datasetId), phase: 'chat' })} />
           </div>
         )}
-        {phase === 'chat' && <SetupChat datasetId={datasetId} />}
+        {phase === 'chat' && <SetupChat datasetId={datasetId} manualLinks />}
       </main>
       <footer className="shrink-0 border-t border-ln bg-p1 px-6 py-3 flex flex-wrap items-center gap-4">
-        <button type="button" onClick={() => navigate('/datasets/new')} className="inline-flex items-center gap-2 text-sm text-t2 hover:text-t1">
-          <ArrowLeft className="w-4 h-4" /> Wizard
-        </button>
+        {datasetId ? (
+          <button type="button" onClick={() => navigate(`/dataset/${datasetId}/datamanagement`)}
+            title="Set the rest up on the dataset's own pages; come back via Configuration → Setup assistant"
+            className="inline-flex items-center gap-2 text-sm text-t2 hover:text-t1">
+            <ArrowLeft className="w-4 h-4" /> Continue manually
+          </button>
+        ) : (
+          <button type="button" onClick={() => navigate('/datasets/new/manual')} className="inline-flex items-center gap-2 text-sm text-t2 hover:text-t1">
+            <ArrowLeft className="w-4 h-4" /> Set up manually instead
+          </button>
+        )}
+        {!existing && (
         <ol className="flex items-center gap-2 text-sm" aria-label="Steps">
           {PHASES.map((step, index) => (
             <li key={step.id} aria-current={step.id === phase ? 'step' : undefined}
@@ -224,12 +239,15 @@ const AssistedSetupPage = () => {
             </li>
           ))}
         </ol>
+        )}
         <div className="ml-auto flex items-center gap-3">
+          {!existing && (
           <button type="button" onClick={cancel} disabled={cancelling}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-t2 hover:text-err hover:bg-errBg">
             {cancelling ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
             {datasetId ? 'Cancel and delete' : 'Cancel'}
           </button>
+          )}
           {datasetId && phase === 'chat' && (
             <button type="button" onClick={() => navigate(`/dataset/${datasetId}/datamanagement`)}
               className="px-4 py-1.5 rounded-lg bg-accent text-onAccent text-sm font-medium">

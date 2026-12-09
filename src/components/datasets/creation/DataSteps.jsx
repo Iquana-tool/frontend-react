@@ -1,9 +1,8 @@
 import React, { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { Link } from 'react-router-dom';
 import {
   Bookmark, Copy, Download, File as FileIcon, FileSpreadsheet, FileText, Image as ImageIcon,
-  AlertTriangle, Info, Layers, Loader2, MessagesSquare, Upload, X,
+  AlertTriangle, Info, Layers, Loader2, Upload, X,
 } from 'lucide-react';
 import { supportedFormatsText } from '../../../utils/uploadFiles';
 import {
@@ -50,29 +49,6 @@ export const TemplateStep = ({ draft, dispatch, ctx }) => {
         A template pre-fills steps 7 to 10. You still walk the rail — the steps just arrive answered,
         and every answer is marked so you can see what came from the template.
       </StepHeader>
-
-      <div className="mb-8 flex flex-wrap items-center gap-4 rounded-xl border border-acLn bg-acS p-5">
-        <MessagesSquare className="w-6 h-6 text-ac shrink-0" aria-hidden="true" />
-        <div className="flex-1 min-w-[16rem]">
-          <div className="font-semibold text-t1">Or set it up in a chat</div>
-          <p className="text-sm text-t2">
-            Upload your images and metadata, then tell an assistant what the data is for. It proposes
-            the labels, measurements, calibrations and models, and you correct it as you go.
-          </p>
-          {!ctx.labelSpaceConfig?.enabled && (
-            <p className="mt-1 text-xs text-t3">{ctx.labelSpaceConfig?.reason || 'Needs an LLM key (Account → API keys).'}</p>
-          )}
-        </div>
-        <Link
-          to="/datasets/new/assistant"
-          aria-disabled={!ctx.labelSpaceConfig?.enabled}
-          onClick={(event) => { if (!ctx.labelSpaceConfig?.enabled) event.preventDefault(); }}
-          className={`px-4 py-2 rounded-lg font-medium ${ctx.labelSpaceConfig?.enabled
-            ? 'bg-accent text-onAccent hover:brightness-110' : 'bg-hv text-t3 cursor-not-allowed'}`}
-        >
-          Set up with the assistant
-        </Link>
-      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-4 gap-4">
         {BUILTIN_TEMPLATES.map((template) => (

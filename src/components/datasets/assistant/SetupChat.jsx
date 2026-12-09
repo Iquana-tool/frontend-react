@@ -44,7 +44,7 @@ const Bubble = ({ message }) => {
  * documents go to the assistant. Nothing in the proposal reaches the dataset until a
  * section is applied.
  */
-const SetupChat = ({ datasetId }) => {
+const SetupChat = ({ datasetId, manualLinks = false }) => {
   const [state, setState] = useState(null);
   const [text, setText] = useState('');
   const [files, setFiles] = useState([]);
@@ -131,7 +131,7 @@ const SetupChat = ({ datasetId }) => {
   return (
     <div className="2xl:h-full mx-auto max-w-[110rem] grid grid-cols-1 lg:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[15rem_minmax(0,1fr)_28rem] gap-5">
       <div className="hidden lg:block min-h-0 2xl:overflow-y-auto">
-        <SetupChecklist items={state.checklist || []} />
+        <SetupChecklist items={state.checklist || []} datasetId={manualLinks ? datasetId : null} />
       </div>
 
       <section {...getRootProps()} aria-label="Chat"

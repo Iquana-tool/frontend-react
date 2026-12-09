@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Ban, CheckCircle2, Circle, CircleDashed, CircleDot } from 'lucide-react';
 
 const STATUS = {
@@ -12,8 +13,21 @@ const STATUS = {
 /**
  * How far the setup is, part by part, as the server reads it from the dataset.
  * Optional and unavailable parts do not count towards the progress.
+ *
+ * With a dataset id, each part links to the page where it is set up by hand, so the user
+ * can switch from the chat to the manual pages for any part at any time.
  */
-const SetupChecklist = ({ items }) => {
+export const manualPages = (datasetId) => ({
+  images: `/dataset/${datasetId}/datamanagement/images`,
+  labels: `/dataset/${datasetId}/datamanagement/labels`,
+  measurements: `/dataset/${datasetId}/quantifications`,
+  calibrations: `/dataset/${datasetId}/annotate?mode=calibrate`,
+  models: `/dataset/${datasetId}/model-orchestration`,
+  access: `/dataset/${datasetId}/access`,
+});
+
+const SetupChecklist = ({ items, datasetId = null }) => {
+  const links = datasetId ? manualPages(datasetId) : {};
   const counted = items.filter((item) => item.status !== 'optional' && item.status !== 'unavailable');
   const done = counted.filter((item) => item.status === 'done').length;
   return (
@@ -33,7 +47,12 @@ const SetupChecklist = ({ items }) => {
             <li key={item.id} className="flex gap-2.5">
               <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${status.className}`} aria-label={status.text} />
               <span className="min-w-0">
-                <span className={`block text-sm ${item.status === 'unavailable' ? 'text-t3' : 'text-t1'}`}>{item.title}</span>
+                {links[item.id] ? (
+                  <Link to={links[item.id]} title="Set this up by hand"
+                    className="block text-sm text-t1 hover:text-ac hover:underline">{item.title}</Link>
+                ) : (
+                  <span className={`block text-sm ${item.status === 'unavailable' ? 'text-t3' : 'text-t1'}`}>{item.title}</span>
+                )}
                 {item.detail && <span className="block text-xs text-t3">{item.detail}</span>}
               </span>
             </li>
