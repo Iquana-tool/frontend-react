@@ -193,8 +193,8 @@ const AssistedSetupPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-well">
-      <header className="flex flex-wrap items-center gap-4 px-6 py-4 border-b border-ln bg-p1">
+    <div className="h-screen flex flex-col bg-well">
+      <header className="shrink-0 flex flex-wrap items-center gap-4 px-6 py-4 border-b border-ln bg-p1">
         <button type="button" onClick={() => navigate('/datasets')} className="text-t3 hover:text-t1" aria-label="Back to datasets">
           <ArrowLeft className="w-5 h-5" />
         </button>
@@ -221,14 +221,20 @@ const AssistedSetupPage = () => {
           </button>
         )}
       </header>
-      <main className="px-6 py-8">
+      <main className={`flex-1 min-h-0 px-6 ${phase === 'chat' ? 'py-4 overflow-y-auto 2xl:overflow-hidden' : 'py-10 overflow-y-auto'}`}>
         {config && !config.enabled && (
-          <p className="mb-6 p-3 rounded-lg border border-warnLn bg-warnBg text-sm text-t2">
+          <p className="mx-auto max-w-3xl mb-6 p-3 rounded-lg border border-warnLn bg-warnBg text-sm text-t2">
             The assistant needs an LLM key: {config.reason || 'add one under Account → API keys.'}
           </p>
         )}
-        {phase === 'name' && <NameStep onCreated={(id) => setParams({ dataset: String(id) })} />}
-        {phase === 'upload' && <UploadStep datasetId={datasetId} onDone={() => setParams({ dataset: String(datasetId), phase: 'chat' })} />}
+        {phase === 'name' && (
+          <div className="mx-auto max-w-xl"><NameStep onCreated={(id) => setParams({ dataset: String(id) })} /></div>
+        )}
+        {phase === 'upload' && (
+          <div className="mx-auto max-w-3xl">
+            <UploadStep datasetId={datasetId} onDone={() => setParams({ dataset: String(datasetId), phase: 'chat' })} />
+          </div>
+        )}
         {phase === 'chat' && <SetupChat datasetId={datasetId} />}
       </main>
     </div>

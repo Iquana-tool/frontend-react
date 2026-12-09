@@ -109,4 +109,50 @@ describe('SetupChat', () => {
     expect(await screen.findByPlaceholderText('There is no LLM key to use.')).toBeDisabled();
     expect(assistantApi.sendSetupMessage).not.toHaveBeenCalled();
   });
+  test('applied parts are greyed out and only the rest can be applied', async () => {
+    const proposal = {
+      description: 'Coral fragments.', plan: PLAN,
+      checks: [
+        { status: 'available', missing_metadata: [], problems: [], notes: [], compiled: { metrics: ['area'], derived: [] } },
+        { status: 'available', missing_metadata: [], problems: [], notes: [], compiled: { metrics: ['mean_color_lab'], derived: [] } },
+      ],
+      calibrations: [], models: [],
+      applied: { description: true, labels: true, measurements: [true, false] },
+    };
+    const checklist = [
+      { id: 'images', title: 'Images', status: 'done', detail: '4 image(s)' },
+      { id: 'labels', title: 'Label space', status: 'done', detail: '2 label(s)' },
+      { id: 'measurements', title: 'Measurements', status: 'partial', detail: '1 of 2 applied' },
+      { id: 'models', title: 'Models', status: 'optional', detail: '' },
+    ];
+    assistantApi.getSetupAssistant.mockResolvedValue(state({ messages: [greeting], proposal, checklist }));
+    renderChat();
+
+    expect(await screen.findByText('2 of 3 done')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 applied')).toBeInTheDocument();
+    // Everything ticked is in the dataset: description, labels, measurements and the whole
+    // proposal read as applied. The suggested "Colour" is not ticked.
+    expect(screen.getAllByText('Applied')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: /Apply 1/ })).toBeNull(); // the unapplied one is not ticked
+    fireEvent.click(screen.getByLabelText('Colour'));
+    fireEvent.click(screen.getByRole('button', { name: /Apply 1/ }));
+    await waitFor(() => expect(assistantApi.applySetupProposal)
+      .toHaveBeenCalledWith(5, { sections: ['measurements'], measurements: [1] }));
+  });
+
+  test('attached files are processed and summarised in the message', async () => {
+    assistantApi.getSetupAssistant.mockResolvedValue(state({ messages: [greeting] }));
+    assistantApi.sendSetupMessage.mockResolvedValue(state({ messages: [greeting] }));
+    renderChat();
+    await screen.findByText(/I think these are coral fragments/);
+
+    const input = screen.getAllByLabelText('Attach files').find((element) => element.tagName === 'INPUT');
+    fireEvent.change(input, { target: { files: [new File(['Tank 2 heated.'], 'notes.txt', { type: 'text/plain' })] } });
+    expect(await screen.findByText('notes.txt')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(assistantApi.sendSetupMessage).toHaveBeenCalledWith(5, {
+      content: '--- notes.txt ---\nTank 2 heated.', shareImages: false,
+    }));
+  });
 });

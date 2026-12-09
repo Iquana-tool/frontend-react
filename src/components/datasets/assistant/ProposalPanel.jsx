@@ -12,15 +12,21 @@ const TIER = {
   manual: { text: 'By hand first', className: 'text-t3' },
 };
 
-const Section = ({ title, icon: Icon, action, children }) => (
-  <section className="p-4 border-b border-ln last:border-0">
+// An applied section is greyed out until the assistant changes it again (the server compares
+// the proposal with the dataset, so a change makes it differ).
+const Section = ({ title, icon: Icon, action, applied = false, children }) => (
+  <section className="p-4 border-b border-ln last:border-0" data-applied={applied || undefined}>
     <div className="flex items-center gap-2 mb-2">
       {Icon && <Icon className="w-4 h-4 text-ac" aria-hidden="true" />}
-      <h3 className="flex-1 font-semibold text-t1 text-sm">{title}</h3>
-      {action}
+      <h3 className={`flex-1 font-semibold text-sm ${applied ? 'text-t3' : 'text-t1'}`}>{title}</h3>
+      {applied ? <AppliedMark /> : action}
     </div>
-    {children}
+    <div className={applied ? 'opacity-50' : ''}>{children}</div>
   </section>
+);
+
+const AppliedMark = () => (
+  <span className="inline-flex items-center gap-1 text-xs text-t3"><Check className="w-3.5 h-3.5" /> Applied</span>
 );
 
 const ApplyButton = ({ onClick, busy, children }) => (
@@ -48,6 +54,7 @@ const summarize = (result) => {
  */
 const ProposalPanel = ({ datasetId, proposal, onApplied }) => {
   const plan = proposal.plan;
+  const applied = proposal.applied || { description: false, labels: false, measurements: [] };
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(null);
   const [message, setMessage] = useState(null);
@@ -55,13 +62,19 @@ const ProposalPanel = ({ datasetId, proposal, onApplied }) => {
   const planKey = useMemo(() => JSON.stringify(plan?.measurements || []), [plan]);
   useEffect(() => { setSelected(defaultSelection(plan, proposal.checks)); }, [planKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const measurementApplied = (index) => Boolean(applied.measurements?.[index]);
+  // Only measurements that are ticked and not yet in the dataset are sent.
+  const pending = selected.map((on, index) => (on && !measurementApplied(index) ? index : null)).filter((index) => index !== null);
+  const measurementsDone = Boolean(plan?.measurements.length)
+    && plan.measurements.every((_, index) => measurementApplied(index) || !selected[index]) && !pending.length;
+  const everythingApplied = (!proposal.description || applied.description)
+    && (!plan || (applied.labels && measurementsDone));
+
   const apply = async (sections, key) => {
     setBusy(key);
     setMessage(null);
     try {
-      const measurements = sections.includes('measurements')
-        ? selected.map((on, index) => (on ? index : null)).filter((index) => index !== null)
-        : undefined;
+      const measurements = sections.includes('measurements') ? pending : undefined;
       const result = await applySetupProposal(datasetId, { sections, ...(measurements ? { measurements } : {}) });
       setMessage({ tone: result.problems?.length ? 'warn' : 'ok', text: [summarize(result), ...(result.problems || [])].join(' ') });
       onApplied?.();
@@ -72,14 +85,15 @@ const ProposalPanel = ({ datasetId, proposal, onApplied }) => {
     }
   };
 
-  const chosen = selected.filter(Boolean).length;
+  const chosen = pending.length;
 
   return (
-    <aside className="rounded-xl border border-ln bg-p1 h-fit xl:sticky xl:top-4 xl:max-h-[calc(100vh-11rem)] xl:overflow-y-auto">
+    <aside className="rounded-xl border border-ln bg-p1 h-fit">
       <div className="p-4 border-b border-ln flex items-center gap-2">
         <Sparkles className="w-4 h-4 text-ac" aria-hidden="true" />
         <h2 className="flex-1 font-semibold text-t1">Proposal</h2>
-        {(proposal.description || plan) && (
+        {(proposal.description || plan) && everythingApplied && <AppliedMark />}
+        {(proposal.description || plan) && !everythingApplied && (
           <ApplyButton busy={busy === 'all'}
             onClick={() => apply(['description', ...(plan ? ['labels', 'measurements'] : [])], 'all')}>
             Apply all
@@ -92,7 +106,7 @@ const ProposalPanel = ({ datasetId, proposal, onApplied }) => {
         </p>
       )}
 
-      <Section title="Description"
+      <Section title="Description" applied={applied.description}
         action={proposal.description && <ApplyButton busy={busy === 'description'} onClick={() => apply(['description'], 'description')}>Apply</ApplyButton>}>
         <p className="text-sm text-t2 whitespace-pre-wrap">
           {proposal.description || <span className="text-t3">Not known yet. Tell the assistant what the data is and what it is for.</span>}
@@ -103,18 +117,21 @@ const ProposalPanel = ({ datasetId, proposal, onApplied }) => {
         <p className="p-4 text-sm text-t3">The labels and measurements appear here once the purpose is clear.</p>
       ) : (
         <>
-          <Section title="Labels and attributes"
+          <Section title="Labels and attributes" applied={applied.labels}
             action={<ApplyButton busy={busy === 'labels'} onClick={() => apply(['labels'], 'labels')}>Apply</ApplyButton>}>
             <LabelPreview labels={plan.labels} />
           </Section>
 
-          <Section title="Measurements"
-            action={<ApplyButton busy={busy === 'measurements'} onClick={() => apply(['measurements'], 'measurements')}>Apply {chosen}</ApplyButton>}>
+          <Section title="Measurements" applied={measurementsDone}
+            action={chosen > 0 && <ApplyButton busy={busy === 'measurements'} onClick={() => apply(['measurements'], 'measurements')}>Apply {chosen}</ApplyButton>}>
             <div className="space-y-2">
               {plan.measurements.map((measurement, index) => (
-                <MeasurementRow key={measurement.name} measurement={measurement} check={proposal.checks[index]}
-                  checked={selected[index]}
-                  onToggle={(on) => setSelected((current) => current.map((value, i) => (i === index ? on : value)))} />
+                <div key={measurement.name} className={measurementApplied(index) && !measurementsDone ? 'opacity-50' : ''}
+                  title={measurementApplied(index) ? 'Already in the dataset' : undefined}>
+                  <MeasurementRow measurement={measurement} check={proposal.checks[index]}
+                    checked={selected[index]}
+                    onToggle={(on) => setSelected((current) => current.map((value, i) => (i === index ? on : value)))} />
+                </div>
               ))}
             </div>
             {plan.not_expressible?.length > 0 && (

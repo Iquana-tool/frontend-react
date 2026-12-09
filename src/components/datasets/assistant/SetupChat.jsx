@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Image as ImageIcon, Info, Loader2, Send, User } from 'lucide-react';
+import { useDropzone } from 'react-dropzone';
+import { Bot, Image as ImageIcon, Info, Loader2, Paperclip, Send, User, X } from 'lucide-react';
 import { getSetupAssistant, sendSetupMessage } from '../../../api/setup_assistant';
 import { updateDatasetSettings } from '../../../api/members';
+import { DEFAULT_STACK_EXTENSIONS, fetchStackFormats, isStackFileName } from '../../../api/stacks';
 import readableError from '../../../utils/readableError';
 import ProposalPanel from './ProposalPanel';
+import SetupChecklist from './SetupChecklist';
+import { attachmentMessage, processAttachments } from './attachments';
 
 const Bubble = ({ message }) => {
   if (message.role === 'event') {
@@ -19,7 +23,7 @@ const Bubble = ({ message }) => {
       <span className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center ${mine ? 'bg-hv text-t2' : 'bg-acS text-ac'}`}>
         {mine ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
       </span>
-      <div className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-sm whitespace-pre-wrap ${mine ? 'bg-accent text-onAccent' : 'bg-p1 border border-ln text-t1'}`}>
+      <div className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-sm whitespace-pre-wrap break-words ${mine ? 'bg-accent text-onAccent' : 'bg-p1 border border-ln text-t1'}`}>
         {message.content || (message.image_ids?.length ? '' : '…')}
         {message.image_ids?.length > 0 && (
           <span className={`flex items-center gap-1 text-xs mt-1 ${mine ? 'text-onAccent/80' : 'text-t3'}`}>
@@ -32,34 +36,43 @@ const Bubble = ({ message }) => {
 };
 
 /**
- * The setup chat on a dataset, with the live proposal next to it.
+ * The setup chat on a dataset: checklist, conversation and live proposal side by side,
+ * filling the height of the page.
  *
- * Opening it the first time lets the assistant start: it reads what the server knows
- * about the data and says what it thinks the dataset is. Every answer can update the
- * proposal; nothing reaches the dataset until a section is applied in the panel.
+ * Opening it the first time lets the assistant start. Files can be attached (or dropped on
+ * the chat): images and volumes go into the dataset, a CSV becomes metadata, and text
+ * documents go to the assistant. Nothing in the proposal reaches the dataset until a
+ * section is applied.
  */
 const SetupChat = ({ datasetId }) => {
   const [state, setState] = useState(null);
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState([]);
+  const [busy, setBusy] = useState(null); // 'thinking' | 'uploading'
+  const [progress, setProgress] = useState(null);
   const [error, setError] = useState(null);
+  const [stackExtensions, setStackExtensions] = useState(DEFAULT_STACK_EXTENSIONS);
   const started = useRef(false);
   const bottom = useRef(null);
 
+  useEffect(() => {
+    fetchStackFormats().then((formats) => formats?.extensions?.length && setStackExtensions(formats.extensions)).catch(() => {});
+  }, []);
+  const isStackFile = useCallback((name) => isStackFileName(name, stackExtensions), [stackExtensions]);
+
   const run = useCallback(async (work) => {
-    setBusy(true);
+    setBusy('thinking');
     setError(null);
     try {
       setState(await work());
     } catch (exc) {
       setError(readableError(exc, 'The assistant could not answer.'));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }, []);
 
   const reload = useCallback(() => run(() => getSetupAssistant(datasetId)), [run, datasetId]);
-
   useEffect(() => { reload(); }, [reload]);
 
   // The first visit: let the assistant open the conversation.
@@ -72,14 +85,27 @@ const SetupChat = ({ datasetId }) => {
 
   useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: 'smooth' }); }, [state?.messages?.length, busy]);
 
-  const send = (content, shareImages = false) => {
-    if (!content.trim() && !shareImages) return;
-    setText('');
+  const post = (content, shareImages = false) => {
     setState((current) => current && {
       ...current,
       messages: [...current.messages, { id: `pending-${Date.now()}`, role: 'user', content, image_ids: [] }],
     });
     run(() => sendSetupMessage(datasetId, { content, shareImages }));
+  };
+
+  const send = async () => {
+    if (!text.trim() && !files.length) return;
+    let content = text.trim();
+    if (files.length) {
+      setBusy('uploading');
+      setError(null);
+      const result = await processAttachments(files, datasetId, { isStackFile, onProgress: setProgress });
+      setProgress(null);
+      content = attachmentMessage(text, result);
+      setFiles([]);
+    }
+    setText('');
+    post(content);
   };
 
   const showImages = async () => {
@@ -91,61 +117,104 @@ const SetupChat = ({ datasetId }) => {
         return;
       }
     }
-    send('Here are two of the images.', true);
+    post('Here are two of the images.', true);
   };
 
+  const onDrop = useCallback((accepted) => setFiles((current) => [...current, ...accepted]), []);
+  const { getRootProps, getInputProps, open, isDragActive } = useDropzone({ onDrop, noClick: true, noKeyboard: true, multiple: true });
+
   if (!state) {
-    return <div className="flex items-center gap-2 text-t3"><Loader2 className="w-5 h-5 animate-spin" /> Loading…</div>;
+    return <div className="flex items-center justify-center gap-2 text-t3 h-full"><Loader2 className="w-5 h-5 animate-spin" /> Loading…</div>;
   }
   const last = [...state.messages].reverse().find((message) => message.role === 'assistant');
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_28rem] gap-6 max-w-7xl">
-      <section className="flex flex-col rounded-xl border border-ln bg-well min-h-[32rem] max-h-[calc(100vh-11rem)]">
-        <div className="flex-1 overflow-y-auto p-4 space-y-4" aria-live="polite">
-          {state.messages.map((message) => <Bubble key={message.id} message={message} />)}
-          {busy && (
-            <div className="flex items-center gap-2 text-sm text-t3 pl-11">
-              <Loader2 className="w-4 h-4 animate-spin" /> The assistant is thinking…
-            </div>
-          )}
-          <div ref={bottom} />
-        </div>
-        {!busy && last && (last.wants_image || last.suggestions.length > 0) && (
-          <div className="px-4 pb-2 flex flex-wrap gap-2">
-            {last.wants_image && (
-              <button type="button" onClick={showImages}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-acLn bg-acS text-sm text-ac hover:brightness-110"
-                title={state.images_allowed ? undefined : 'Allows LLM features to send this dataset\'s images to the provider of your LLM key. You can switch it off in the dataset\'s AI tool settings.'}>
-                <ImageIcon className="w-4 h-4" /> {state.images_allowed ? 'Show two images' : 'Allow images and show two'}
-              </button>
-            )}
-            {last.suggestions.map((suggestion) => (
-              <button key={suggestion} type="button" onClick={() => send(suggestion)}
-                className="px-3 py-1.5 rounded-full border border-ln bg-p1 text-sm text-t2 hover:bg-hv">
-                {suggestion}
-              </button>
-            ))}
+    <div className="2xl:h-full mx-auto max-w-[110rem] grid grid-cols-1 lg:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[15rem_minmax(0,1fr)_28rem] gap-5">
+      <div className="hidden lg:block min-h-0 2xl:overflow-y-auto">
+        <SetupChecklist items={state.checklist || []} />
+      </div>
+
+      <section {...getRootProps()} aria-label="Chat"
+        className={`relative flex flex-col min-h-0 h-[calc(100vh-9rem)] 2xl:h-full rounded-xl border bg-well ${isDragActive ? 'border-ac' : 'border-ln'}`}>
+        <input {...getInputProps()} aria-label="Attach files" />
+        {isDragActive && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-acS/80 text-ac font-medium">
+            Drop files to attach them
           </div>
         )}
-        {error && <p className="px-4 pb-2 text-sm text-err">{error}</p>}
-        <form className="p-3 border-t border-ln flex gap-2"
-          onSubmit={(event) => { event.preventDefault(); send(text); }}>
-          <textarea rows={2} value={text} disabled={!state.enabled}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (!busy) send(text); }
-            }}
-            placeholder={state.enabled ? 'Answer, or correct anything in the proposal…' : (state.reason || 'The assistant is not available.')}
-            aria-label="Message to the assistant"
-            className="flex-1 px-3 py-2 bg-p1 border border-ln rounded-lg text-sm text-t1 resize-none focus:outline-none focus:ring-2 focus:ring-ac" />
-          <button type="submit" disabled={busy || !text.trim() || !state.enabled} aria-label="Send"
-            className="px-4 rounded-lg bg-accent text-onAccent disabled:opacity-50">
-            <Send className="w-4 h-4" />
-          </button>
-        </form>
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4" aria-live="polite">
+          <div className="max-w-3xl mx-auto space-y-4">
+            {state.messages.map((message) => <Bubble key={message.id} message={message} />)}
+            {busy && (
+              <div className="flex items-center gap-2 text-sm text-t3 pl-11">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                {busy === 'uploading'
+                  ? (progress && progress.total ? `Uploading ${progress.done + 1} of ${progress.total}: ${progress.name}` : 'Attaching files…')
+                  : 'The assistant is thinking…'}
+              </div>
+            )}
+            <div ref={bottom} />
+          </div>
+        </div>
+
+        <div className="max-w-3xl w-full mx-auto">
+          {!busy && last && (last.wants_image || last.suggestions.length > 0) && (
+            <div className="px-4 pb-2 flex flex-wrap gap-2">
+              {last.wants_image && (
+                <button type="button" onClick={showImages}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-acLn bg-acS text-sm text-ac hover:brightness-110"
+                  title={state.images_allowed ? undefined : 'Allows LLM features to send this dataset\'s images to the provider of your LLM key. You can switch it off in the dataset\'s AI tool settings.'}>
+                  <ImageIcon className="w-4 h-4" /> {state.images_allowed ? 'Show two images' : 'Allow images and show two'}
+                </button>
+              )}
+              {last.suggestions.map((suggestion) => (
+                <button key={suggestion} type="button" onClick={() => post(suggestion)}
+                  className="px-3 py-1.5 rounded-full border border-ln bg-p1 text-sm text-t2 hover:bg-hv">
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          )}
+          {error && <p className="px-4 pb-2 text-sm text-err">{error}</p>}
+          {files.length > 0 && (
+            <ul className="px-4 pb-2 flex flex-wrap gap-2" aria-label="Attached files">
+              {files.map((file, index) => (
+                <li key={`${file.name}-${index}`} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full bg-hv text-xs text-t2">
+                  {file.name}
+                  <button type="button" aria-label={`Remove ${file.name}`} className="p-0.5 rounded-full hover:bg-hv2"
+                    onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}>
+                    <X className="w-3 h-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form className="p-3 border-t border-ln flex gap-2"
+            onSubmit={(event) => { event.preventDefault(); if (!busy) send(); }}>
+            <button type="button" onClick={open} disabled={!state.enabled || Boolean(busy)}
+              aria-label="Attach files" title="Attach images, volumes, a metadata CSV or a text document"
+              className="px-3 rounded-lg border border-ln bg-p1 text-t2 hover:bg-hv disabled:opacity-50">
+              <Paperclip className="w-4 h-4" />
+            </button>
+            <textarea rows={2} value={text} disabled={!state.enabled}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (!busy) send(); }
+              }}
+              placeholder={state.enabled ? 'Answer, correct anything in the proposal, or drop files here…' : (state.reason || 'The assistant is not available.')}
+              aria-label="Message to the assistant"
+              className="flex-1 px-3 py-2 bg-p1 border border-ln rounded-lg text-sm text-t1 resize-none focus:outline-none focus:ring-2 focus:ring-ac" />
+            <button type="submit" disabled={Boolean(busy) || (!text.trim() && !files.length) || !state.enabled} aria-label="Send"
+              className="px-4 rounded-lg bg-accent text-onAccent disabled:opacity-50">
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
+        </div>
       </section>
-      <ProposalPanel datasetId={datasetId} proposal={state.proposal} onApplied={reload} />
+
+      <div className="min-h-0 2xl:overflow-y-auto lg:col-span-2 2xl:col-span-1">
+        <ProposalPanel datasetId={datasetId} proposal={state.proposal} onApplied={reload} />
+      </div>
     </div>
   );
 };
