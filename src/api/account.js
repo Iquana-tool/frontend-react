@@ -86,3 +86,11 @@ export const deleteMyLlmKey = async () => {
     });
     return handleApiError(response);
 };
+
+/** One's own LLM calls over the last `days` days, whichever key paid for them. */
+export const fetchMyLlmUsage = async (days = 30) => {
+    const response = await fetch(`${API_BASE_URL}/auth/llm-usage?days=${days}`, {
+        headers: getAuthHeaders(),
+    });
+    return handleApiError(response);
+};

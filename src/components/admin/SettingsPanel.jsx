@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import * as api from '../../api';
 import { useToast } from '../../contexts/ToastContext';
+import LlmUsageSummary from '../account/LlmUsageSummary';
 
 const readableError = (err, fallback) =>
   (err?.message || '').replace(/^API Error:\s*/i, '') || fallback;
@@ -303,6 +304,18 @@ const SettingsPanel = () => {
             Send to AI service
           </button>
         </div>
+      </section>
+
+      <section className="bg-p1 rounded-xl border border-ln p-5">
+        <h3 className="font-semibold text-t1">LLM usage on the instance key</h3>
+        <p className="text-xs text-t3 mt-1 mb-4 max-w-xl">
+          Calls paid with the LLM key above, per account. Calls on personal or organisation keys
+          are not shown here. Costs are estimates from LiteLLM&apos;s price list.
+        </p>
+        <LlmUsageSummary
+          load={api.fetchInstanceLlmUsage}
+          emptyText="The instance key paid for no calls in this period."
+        />
       </section>
     </div>
   );

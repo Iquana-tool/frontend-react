@@ -9,6 +9,7 @@ import { useToast } from '../contexts/ToastContext';
 import { GLOBAL_ROLE_LABELS } from '../utils/permissions';
 import ChangePasswordForm from '../components/account/ChangePasswordForm';
 import LlmKeyEditor from '../components/account/LlmKeyEditor';
+import LlmUsageSummary from '../components/account/LlmUsageSummary';
 import readableError from '../utils/readableError';
 
 const TABS = [
@@ -182,54 +183,62 @@ const KeysTab = () => {
   const blocking = organizations.filter((org) => org.my_role && !org.allow_personal_keys);
 
   return (
-    <Card
-      title="LLM key"
-      description="Used for LLM features such as drafting a label space. Your own key comes first, then your organisation's, then the instance's. The key decides where your prompts are sent."
-    >
-      {error && (
-        <div className="mb-4 p-3 bg-errBg border border-errLn rounded-lg">
-          <p className="text-err text-sm">{error}</p>
-        </div>
-      )}
-      {loading ? (
-        <div className="flex items-center text-t3 py-6">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" />
-          Loading…
-        </div>
-      ) : (
-        <div className="space-y-5 max-w-lg">
-          {labelSpace && (
-            <p className="text-sm text-t2">
-              {labelSpace.enabled
-                ? <>Right now your requests use {SOURCE_LABELS[labelSpace.source] || 'a configured key'}
-                    {labelSpace.model && <> (<span className="font-mono text-xs">{labelSpace.model}</span>)</>}.</>
-                : 'No key is configured anywhere yet, so LLM features are off for you.'}
-            </p>
-          )}
-          {blocking.length > 0 && (
-            <div className="p-3 bg-warnBg border border-warnLn rounded-lg text-sm text-t2">
-              Not used for work in {blocking.map((org) => org.name).join(', ')}: that
-              organisation sends everything through its own key.
-            </div>
-          )}
-          <LlmKeyEditor
-            credential={credential}
-            onSave={async (body) => {
-              const response = await api.setMyLlmKey(body);
-              setCredential(response.credential);
-              addToast({ message: 'Personal key saved.', type: 'success' });
-              api.getLabelSpaceConfig().then(setLabelSpace).catch(() => {});
-            }}
-            onDelete={async () => {
-              await api.deleteMyLlmKey();
-              setCredential(null);
-              addToast({ message: 'Personal key removed.', type: 'success' });
-              api.getLabelSpaceConfig().then(setLabelSpace).catch(() => {});
-            }}
-          />
-        </div>
-      )}
-    </Card>
+    <div className="space-y-6">
+      <Card
+        title="LLM key"
+        description="Used for LLM features such as drafting a label space. Your own key comes first, then your organisation's, then the instance's. The key decides where your prompts are sent."
+      >
+        {error && (
+          <div className="mb-4 p-3 bg-errBg border border-errLn rounded-lg">
+            <p className="text-err text-sm">{error}</p>
+          </div>
+        )}
+        {loading ? (
+          <div className="flex items-center text-t3 py-6">
+            <Loader2 className="w-5 h-5 animate-spin mr-2" />
+            Loading…
+          </div>
+        ) : (
+          <div className="space-y-5 max-w-lg">
+            {labelSpace && (
+              <p className="text-sm text-t2">
+                {labelSpace.enabled
+                  ? <>Right now your requests use {SOURCE_LABELS[labelSpace.source] || 'a configured key'}
+                      {labelSpace.model && <> (<span className="font-mono text-xs">{labelSpace.model}</span>)</>}.</>
+                  : 'No key is configured anywhere yet, so LLM features are off for you.'}
+              </p>
+            )}
+            {blocking.length > 0 && (
+              <div className="p-3 bg-warnBg border border-warnLn rounded-lg text-sm text-t2">
+                Not used for work in {blocking.map((org) => org.name).join(', ')}: that
+                organisation sends everything through its own key.
+              </div>
+            )}
+            <LlmKeyEditor
+              credential={credential}
+              onSave={async (body) => {
+                const response = await api.setMyLlmKey(body);
+                setCredential(response.credential);
+                addToast({ message: 'Personal key saved.', type: 'success' });
+                api.getLabelSpaceConfig().then(setLabelSpace).catch(() => {});
+              }}
+              onDelete={async () => {
+                await api.deleteMyLlmKey();
+                setCredential(null);
+                addToast({ message: 'Personal key removed.', type: 'success' });
+                api.getLabelSpaceConfig().then(setLabelSpace).catch(() => {});
+              }}
+            />
+          </div>
+        )}
+      </Card>
+      <Card
+        title="LLM usage"
+        description="Your LLM calls, whichever key paid for them. Costs are estimates from LiteLLM's price list; your provider's bill is what counts."
+      >
+        <LlmUsageSummary load={api.fetchMyLlmUsage} />
+      </Card>
+    </div>
   );
 };
 

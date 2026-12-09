@@ -113,6 +113,10 @@ export const setOrganizationLlmKey = (organizationId, credential) =>
 export const deleteOrganizationLlmKey = (organizationId) =>
     send("DELETE", `/organizations/${organizationId}/credentials/llm`);
 
+/** The calls paid with the organisation's key, per member (admins only). */
+export const fetchOrganizationLlmUsage = (organizationId, days = 30) =>
+    send("GET", `/organizations/${organizationId}/llm-usage?days=${days}`);
+
 // -- Teams on a dataset ----------------------------------------------------------
 
 export const fetchDatasetTeams = (datasetId) => send("GET", `/datasets/${datasetId}/teams`);

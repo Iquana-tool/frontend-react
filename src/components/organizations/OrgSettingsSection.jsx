@@ -5,6 +5,7 @@ import * as api from '../../api';
 import { useToast } from '../../contexts/ToastContext';
 import readableError from '../../utils/readableError';
 import LlmKeyEditor from '../account/LlmKeyEditor';
+import LlmUsageSummary from '../account/LlmUsageSummary';
 import Switch from '../ui/Switch';
 
 const Panel = ({ title, description, children }) => (
@@ -43,6 +44,8 @@ const OrgSettingsSection = ({ org }) => {
   useEffect(() => {
     loadKeys();
   }, [loadKeys]);
+
+  const loadUsage = useCallback((days) => api.fetchOrganizationLlmUsage(id, days), [id]);
 
   const update = async (key, changes, success) => {
     setBusy(key);
@@ -148,6 +151,13 @@ const OrgSettingsSection = ({ org }) => {
             </div>
           )}
         </div>
+      </Panel>
+
+      <Panel
+        title="LLM usage"
+        description="Calls paid with the organisation's key, per member. Calls on members' personal keys are not shown here. Costs are estimates from LiteLLM's price list."
+      >
+        <LlmUsageSummary load={loadUsage} emptyText="The organisation's key paid for no calls in this period." />
       </Panel>
 
       {isPlatformAdmin && (

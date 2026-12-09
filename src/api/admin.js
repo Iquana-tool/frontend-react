@@ -152,6 +152,14 @@ export const createAccountInvite = async (body) => {
     return handleApiError(response);
 };
 
+/** The calls paid with the instance's LLM key, per account. */
+export const fetchInstanceLlmUsage = async (days = 30) => {
+    const response = await fetch(`${API_BASE_URL}/admin/llm-usage?days=${days}`, {
+        headers: getAuthHeaders(),
+    });
+    return handleApiError(response);
+};
+
 /** Registration links that can still be used (metadata only, never the tokens). */
 export const fetchAccountInvites = async () => {
     const response = await fetch(`${API_BASE_URL}/admin/account-invites`, { headers: getAuthHeaders() });
