@@ -14,6 +14,7 @@ import Login from "./components/auth/Login";
 import InstanceLandingPage from "./pages/InstanceLandingPage";
 import DatasetsPage from "./pages/DatasetsPage";
 import NewDatasetPage from "./pages/NewDatasetPage";
+import AssistedSetupPage from "./pages/AssistedSetupPage";
 import DatasetGalleryPage from "./pages/DatasetGalleryPage";
 import AnnotationPageV2 from "./pages/AnnotationPageV2";
 import DocumentationPage from "./pages/DocumentationPage";
@@ -69,6 +70,15 @@ function App() {
               element={
                 <ProtectedRoute>
                   <DatasetsPage />
+                </ProtectedRoute>
+              }
+            />
+            {/* Dataset setup in a chat with the assistant (#86). */}
+            <Route
+              path="/datasets/new/assistant"
+              element={
+                <ProtectedRoute>
+                  <AssistedSetupPage />
                 </ProtectedRoute>
               }
             />
