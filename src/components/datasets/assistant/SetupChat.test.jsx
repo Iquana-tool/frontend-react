@@ -167,4 +167,25 @@ describe('SetupChat', () => {
     expect(await screen.findByText(/provider refused/)).toBeInTheDocument();
     expect(screen.getByLabelText('Message to the assistant')).toHaveValue('Colour across time points');
   });
+  test('the chat says the assistant is reading the data until its first message arrives', async () => {
+    let answer;
+    assistantApi.getSetupAssistant.mockResolvedValue(state());
+    assistantApi.sendSetupMessage.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderChat();
+
+    expect(screen.getByText(/reading your file names and metadata/)).toBeInTheDocument(); // while loading
+    await waitFor(() => expect(assistantApi.sendSetupMessage).toHaveBeenCalled());
+    expect(screen.getByText(/reading your file names and metadata/)).toBeInTheDocument(); // while greeting
+    answer(state({ messages: [greeting] }));
+    expect(await screen.findByText(/I think these are coral fragments/)).toBeInTheDocument();
+    expect(screen.queryByText(/reading your file names and metadata/)).toBeNull();
+  });
+  test('the chat says which model answers and where to change it', async () => {
+    assistantApi.getSetupAssistant.mockResolvedValue(state({ messages: [greeting], model: 'openai/gpt-5.6-luna', key_source: 'personal' }));
+    renderChat();
+
+    expect(await screen.findByText('openai/gpt-5.6-luna')).toBeInTheDocument();
+    expect(screen.getByText(/your own key/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Change the model in your account settings/ })).toHaveAttribute('href', '/account?tab=keys');
+  });
 });

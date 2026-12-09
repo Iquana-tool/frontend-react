@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
+import { Link } from 'react-router-dom';
 import { Bot, Image as ImageIcon, Info, Loader2, Paperclip, Send, User, X } from 'lucide-react';
 import { getSetupAssistant, sendSetupMessage } from '../../../api/setup_assistant';
 import { updateDatasetSettings } from '../../../api/members';
@@ -8,6 +9,41 @@ import readableError from '../../../utils/readableError';
 import ProposalPanel from './ProposalPanel';
 import SetupChecklist from './SetupChecklist';
 import { attachmentMessage, processAttachments } from './attachments';
+
+const KEY_SOURCES = {
+  personal: 'your own key',
+  organization: "your organisation's key",
+  instance: "this instance's key",
+};
+
+/** Which model answers and whose key pays, with where to change it. */
+const ModelLine = ({ model, keySource }) => {
+  if (!model) return null;
+  return (
+    <p className="px-4 pt-2 text-xs text-t3">
+      Answers come from <span className="font-mono text-t2">{model}</span>
+      {KEY_SOURCES[keySource] ? <> ({KEY_SOURCES[keySource]})</> : null}.{' '}
+      <Link to="/account?tab=keys" className="text-ac hover:underline">Change the model in your account settings</Link>.
+    </p>
+  );
+};
+
+const OPENING_TEXT = 'The assistant is reading your file names and metadata…';
+
+/** The assistant's "typing" bubble: shown at once, so the chat never sits empty. */
+const Thinking = ({ text, standalone = false }) => {
+  const bubble = (
+    <div className="flex gap-3" role="status">
+      <span className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center bg-acS text-ac">
+        <Bot className="w-4 h-4" />
+      </span>
+      <div className="px-4 py-2.5 rounded-2xl text-sm bg-p1 border border-ln text-t3 inline-flex items-center gap-2">
+        <Loader2 className="w-4 h-4 animate-spin" /> {text}
+      </div>
+    </div>
+  );
+  return standalone ? <div className="max-w-3xl mx-auto pt-6">{bubble}</div> : bubble;
+};
 
 const Bubble = ({ message }) => {
   if (message.role === 'event') {
@@ -131,9 +167,10 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
   const onDrop = useCallback((accepted) => setFiles((current) => [...current, ...accepted]), []);
   const { getRootProps, getInputProps, open, isDragActive } = useDropzone({ onDrop, noClick: true, noKeyboard: true, multiple: true });
 
-  if (!state) {
-    return <div className="flex items-center justify-center gap-2 text-t3 h-full"><Loader2 className="w-5 h-5 animate-spin" /> Loading…</div>;
-  }
+  // Until the first answer is there, say what is happening: loading the chat and the
+  // assistant's opening message both take a few seconds, and an empty chat looks broken.
+  if (!state) return <Thinking text={OPENING_TEXT} standalone />;
+  const opening = state.enabled && state.messages.length === 0;
   const last = [...state.messages].reverse().find((message) => message.role === 'assistant');
 
   return (
@@ -153,13 +190,10 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
         <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4" aria-live="polite">
           <div className="max-w-3xl mx-auto space-y-4">
             {state.messages.map((message) => <Bubble key={message.id} message={message} />)}
-            {busy && (
-              <div className="flex items-center gap-2 text-sm text-t3 pl-11">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {busy === 'uploading'
-                  ? (progress && progress.total ? `Uploading ${progress.done + 1} of ${progress.total}: ${progress.name}` : 'Attaching files…')
-                  : 'The assistant is thinking…'}
-              </div>
+            {(busy || opening) && (
+              <Thinking text={busy === 'uploading'
+                ? (progress && progress.total ? `Uploading ${progress.done + 1} of ${progress.total}: ${progress.name}` : 'Attaching files…')
+                : opening ? OPENING_TEXT : 'The assistant is thinking…'} />
             )}
             <div ref={bottom} />
           </div>
@@ -184,6 +218,7 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
             </div>
           )}
           {error && <p className="px-4 pb-2 text-sm text-err">{error}</p>}
+          <ModelLine model={state.model} keySource={state.key_source} />
           {files.length > 0 && (
             <ul className="px-4 pb-2 flex flex-wrap gap-2" aria-label="Attached files">
               {files.map((file, index) => (

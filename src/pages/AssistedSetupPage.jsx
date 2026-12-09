@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useDropzone } from 'react-dropzone';
-import { ArrowLeft, FileSpreadsheet, Loader2, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, Info, Loader2, Trash2, Upload } from 'lucide-react';
 import { createDataset, deleteDataset } from '../api/datasets';
 import { uploadImage } from '../api/images';
 import { importDatasetMetadataCsv } from '../api/image_metadata';
@@ -117,6 +117,14 @@ const UploadStep = ({ datasetId, onDone }) => {
 
   return (
     <div className="max-w-3xl space-y-6">
+      <div className="flex gap-3 p-4 rounded-xl border border-acLn bg-acS text-sm text-t2" role="note">
+        <Info className="w-5 h-5 text-ac shrink-0" aria-hidden="true" />
+        <p>
+          Please upload your images, metadata and annotations here first. Your images are not sent to
+          the LLM provider without your agreement, but the file names and metadata are used to better
+          understand your dataset and give you better suited recommendations.
+        </p>
+      </div>
       <section>
         <h2 className="font-semibold text-t1">1. Images</h2>
         <div {...getRootProps()} className={`mt-2 p-8 rounded-xl border-2 border-dashed text-center cursor-pointer ${isDragActive ? 'border-ac bg-acS' : 'border-ln bg-p1'}`}>
