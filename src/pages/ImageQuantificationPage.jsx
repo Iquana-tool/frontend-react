@@ -1,5 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import SelectionScopeBanner from "../components/quantification/SelectionScopeBanner";
+import { getSelection } from "../api/objectQuery";
 import {
   AlertTriangle,
   ChevronLeft,
@@ -127,7 +129,29 @@ const ImageQuantificationPage = () => {
   const showTable = canExport && study.table;
   const shouldFetchRows = canExport && study.table;
 
-  const [images, setImages] = useState([]);
+  const [allImages, setImages] = useState([]);
+  // A selection from the data manager: step through its images only, and measure only
+  // its objects (the comparison baseline is the selection too, not the dataset).
+  const [searchParams] = useSearchParams();
+  const selectionId = searchParams.get("selection");
+  const [selectionImages, setSelectionImages] = useState(null);
+  useEffect(() => {
+    if (!selectionId) {
+      setSelectionImages(null);
+      return undefined;
+    }
+    let cancelled = false;
+    getSelection(datasetId, selectionId)
+      .then((result) => !cancelled && setSelectionImages(new Set(result.touched_image_ids)))
+      .catch(() => !cancelled && setSelectionImages(new Set()));
+    return () => {
+      cancelled = true;
+    };
+  }, [datasetId, selectionId]);
+  const images = useMemo(() => {
+    if (!selectionId) return allImages;
+    return selectionImages ? allImages.filter((image) => selectionImages.has(image.id)) : [];
+  }, [allImages, selectionId, selectionImages]);
   const [catalog, setCatalog] = useState([]);
   const [derivedMetrics, setDerivedMetrics] = useState([]);
   const [profiles, setProfiles] = useState([]);
@@ -295,6 +319,7 @@ const ImageQuantificationPage = () => {
       profileId: activeProfileId,
       excludeNotFullyAnnotated: !includeInProgress,
       excludeUnreviewed: !includeUnreviewed,
+      selectionId,
     };
 
     const load = async () => {
@@ -351,6 +376,7 @@ const ImageQuantificationPage = () => {
   }, [
     datasetId,
     numericImageId,
+    selectionId,
     activeProfileId,
     includeInProgress,
     includeUnreviewed,
@@ -481,6 +507,7 @@ const ImageQuantificationPage = () => {
         excludeNotFullyAnnotated: !includeInProgress,
         excludeUnreviewed: !includeUnreviewed,
         imageId: numericImageId,
+        selectionId,
       });
       const response = await fetch(url, { headers: getAuthHeaders() });
       if (!response.ok) throw new Error(`Export failed: ${response.status}`);
@@ -587,13 +614,14 @@ const ImageQuantificationPage = () => {
             <div className="min-w-0">
               <nav className="flex items-center gap-2 text-sm text-t3 mb-1">
                 <button
-                  onClick={() => navigate(`/dataset/${datasetId}/quantifications`)}
+                  onClick={() => navigate(`/dataset/${datasetId}/quantifications${location.search}`)}
                   className="hover:text-ac transition-colors"
                 >
                   Dataset Quantifications
                 </button>
                 <span>/</span>
                 <span className="text-t2">Per image</span>
+                {selectionId && <SelectionScopeBanner datasetId={datasetId} selectionId={selectionId} />}
               </nav>
               <h1 className="text-2xl font-bold text-t1 truncate">
                 {currentImage?.name || "…"}

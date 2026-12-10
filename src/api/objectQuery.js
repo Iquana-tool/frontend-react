@@ -12,13 +12,15 @@ import { API_BASE_URL } from "./config";
  * One page of the objects matching `query`.
  * @returns {Promise<{total:number, offset:number, limit:number, label_counts:Object<string,number>,
  *   scale_status:Object, units:Object<string,string>, items:Array<{id, image_id, file_name, label_id,
- *   label, parent_id, bbox:number[], image_size:number[], crop_version:string, values:Object}>}>}
+ *   label, parent_id, mask_id, bbox:number[], image_size:number[], crop_version:string, values:Object}>,
+ *   index: ?Array<{id, label_id, image_id, mask_id}>}>} - `index` (every match, in grid order) only with includeIndex.
  */
-export const queryObjectsPage = async (datasetId, query, { limit = 60, offset = 0 } = {}, signal) =>
+export const queryObjectsPage = async (datasetId, query,
+  { limit = 60, offset = 0, sort = null, includeIndex = false } = {}, signal) =>
   handleApiError(await fetch(`${API_BASE_URL}/scene-graph/dataset/${datasetId}/objects/page`, {
     method: "POST",
     headers: getAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ query, limit, offset }),
+    body: JSON.stringify({ query, limit, offset, ...(sort ? { sort } : {}), include_index: includeIndex }),
     signal,
   }));
 
@@ -143,3 +145,54 @@ export const matchImages = async (datasetId, query, signal) =>
     body: JSON.stringify(query),
     signal,
   }));
+
+/** Save a selection (objects and/or images) so the quantification pages can be scoped to it. */
+export const saveSelection = async (datasetId, { contourIds = [], imageIds = [] }) =>
+  handleApiError(await fetch(`${API_BASE_URL}/datasets/${datasetId}/selections`, {
+    method: "POST",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ contour_ids: contourIds, image_ids: imageIds }),
+  }));
+
+/** @returns {Promise<{id, contour_ids:number[], image_ids:number[], touched_image_ids:number[]}>} */
+export const getSelection = async (datasetId, selectionId) =>
+  handleApiError(await fetch(`${API_BASE_URL}/datasets/${datasetId}/selections/${selectionId}`,
+    { headers: getAuthHeaders() }));
+
+const postBatch = async (datasetId, action, body) =>
+  handleApiError(await fetch(`${API_BASE_URL}/datasets/${datasetId}/objects/${action}`, {
+    method: "POST",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
+  }));
+
+/** Accept (approve) the objects. @returns {Promise<{approved:number[], skipped:number[]}>} */
+export const approveObjects = (datasetId, contourIds) => postBatch(datasetId, "approve", { contour_ids: contourIds });
+
+/** Send the objects back to their annotators with one reason. */
+export const sendBackObjects = (datasetId, contourIds, reason, note = null) =>
+  postBatch(datasetId, "send-back", { contour_ids: contourIds, reason, note });
+
+/** Remove the objects (a reviewer's reject). @returns {Promise<{deleted_ids:number[], skipped:number[]}>} */
+export const deleteObjects = (datasetId, contourIds) => postBatch(datasetId, "delete", { contour_ids: contourIds });
+
+/** Put objects (on any images) into one undirected group of a relationship type. */
+export const groupObjects = async (datasetId, contourIds, typeName) =>
+  handleApiError(await fetch(`${API_BASE_URL}/scene-graph/dataset/${datasetId}/groups`, {
+    method: "POST",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ contour_ids: contourIds, type_name: typeName }),
+  }));
+
+/** Take objects out of their relationships (of one type, if given). */
+export const removeFromRelationships = async (datasetId, contourIds, typeName = null) =>
+  handleApiError(await fetch(`${API_BASE_URL}/scene-graph/dataset/${datasetId}/relationships/remove`, {
+    method: "POST",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ contour_ids: contourIds, type_name: typeName || null }),
+  }));
+
+/** The grid's sort choices (by image, by measurement, the review queue's methods). */
+export const fetchObjectSortOptions = async (datasetId) =>
+  handleApiError(await fetch(`${API_BASE_URL}/scene-graph/dataset/${datasetId}/objects/sort-options`,
+    { headers: getAuthHeaders() }));

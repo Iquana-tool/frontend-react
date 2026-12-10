@@ -24,6 +24,8 @@ import ObjectFilterBar from './ObjectFilterBar';
 import ObjectQueryAssistant from './ObjectQueryAssistant';
 import ObjectTile from './ObjectTile';
 import StatusFilterRow from './StatusFilterRow';
+import SelectionBar from './SelectionBar';
+import SortControl, { readSort } from './SortControl';
 
 /**
  * The data manager: one filter for images and objects.
@@ -44,6 +46,13 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
   const catalog = useObjectQueryCatalog(dataset?.id);
   const { can } = usePermissions(dataset);
   const showObjects = state.label_ids.length > 0;
+  const sort = useMemo(() => readSort(searchParams), [searchParams]);
+  const sortKey = JSON.stringify(sort);
+  // Selected objects, across pages: id -> {id, image_id, mask_id, label_id}.
+  const [selected, setSelected] = useState(() => new Map());
+  const lastClicked = useRef(null);
+  // Bumped after an action changed the data, so the grid and the counts reload.
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [match, setMatch] = useState(null);     // {image_ids, label_counts, units}
   const [statusBase, setStatusBase] = useState(null); // image ids under every filter but status
@@ -61,6 +70,50 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
   }, [state, searchParams, setSearchParams]);
 
   const queryKey = JSON.stringify(toObjectQuery(state));
+
+  const setSort = useCallback((next) => {
+    const params = writeObjectState(searchParams, { ...state, page: 0 });
+    if (next) params.set('sort', JSON.stringify(next));
+    else params.delete('sort');
+    setSearchParams(params);
+  }, [searchParams, setSearchParams, state]);
+
+  // A selection is of one kind: switching between images and objects starts afresh.
+  useEffect(() => {
+    setSelected(new Map());
+    lastClicked.current = null;
+  }, [showObjects]);
+
+  const toggleSelected = useCallback((item, event) => {
+    const items = page?.items || [];
+    const index = items.findIndex((i) => i.id === item.id);
+    // Read before the updater runs: it runs later, after the anchor below has moved on.
+    const anchor = lastClicked.current;
+    setSelected((current) => {
+      const next = new Map(current);
+      const entry = (i) => ({ id: i.id, image_id: i.image_id, mask_id: i.mask_id, label_id: i.label_id });
+      if (event?.shiftKey && anchor != null && index >= 0) {
+        const [from, to] = [anchor, index].sort((a, b) => a - b);
+        items.slice(from, to + 1).forEach((i) => next.set(i.id, entry(i)));
+      } else if (next.has(item.id)) {
+        next.delete(item.id);
+      } else {
+        next.set(item.id, entry(item));
+      }
+      return next;
+    });
+    lastClicked.current = index;
+  }, [page]);
+
+  const selectAllMatching = useCallback(async () => {
+    try {
+      const result = await queryObjectsPage(dataset.id, JSON.parse(queryKey),
+        { limit: 1, offset: 0, sort, includeIndex: true });
+      setSelected(new Map((result.index || []).map((e) => [e.id, e])));
+    } catch (err) {
+      setError(err?.message || 'Could not select every match.');
+    }
+  }, [dataset?.id, queryKey, sort]);
   // Which images the query selects, and the objects per label for the chips. Always
   // asked, without the labels: the Images chip counts images whatever label is chosen.
   const imageQueryKey = JSON.stringify(toObjectQuery({ ...state, label_ids: [] }));
@@ -80,7 +133,7 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
         setError(err?.message || 'The filter could not be applied.');
       });
     return () => controller.abort();
-  }, [dataset?.id, imageQueryKey, images]);
+  }, [dataset?.id, imageQueryKey, images, reloadKey]);
 
   // The status chips count the images every other filter leaves, so a chip's number is
   // what picking it would show. Without a status condition that is the match itself.
@@ -107,7 +160,7 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
     setLoading(true);
     setError(null);
     queryObjectsPage(dataset.id, JSON.parse(queryKey),
-      { limit: OBJECT_PAGE_SIZE, offset: state.page * OBJECT_PAGE_SIZE }, controller.signal)
+      { limit: OBJECT_PAGE_SIZE, offset: state.page * OBJECT_PAGE_SIZE, sort }, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         unitsRef.current = result.units || unitsRef.current;
@@ -125,7 +178,9 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
         setLoading(false);
       });
     return () => controller.abort();
-  }, [dataset?.id, queryKey, state.page, showObjects]);
+    // sort is read from sortKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset?.id, queryKey, sortKey, state.page, showObjects, reloadKey]);
 
   // Without any filter every image shows, even before the first answer arrives.
   const visibleIds = useMemo(() => {
@@ -205,11 +260,24 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
 
       {!showObjects ? (
         <div className="flex-1 overflow-hidden">
-          <ImageGallery images={images} dataset={dataset} visibleIds={visibleIds} {...galleryProps} />
+          <ImageGallery images={images} dataset={dataset} visibleIds={visibleIds} {...galleryProps}
+                        onImagesUpdated={() => { galleryProps.onImagesUpdated?.(); setReloadKey((k) => k + 1); }} />
         </div>
       ) : (
+        <div className="flex-1 flex flex-col min-h-0">
+        {selected.size > 0 && (
+          <SelectionBar
+            dataset={dataset}
+            kind="objects"
+            items={[...selected.values()]}
+            totalMatching={total}
+            onSelectAll={selectAllMatching}
+            onClear={() => setSelected(new Map())}
+            onChanged={() => setReloadKey((k) => k + 1)}
+          />
+        )}
         <div className="flex-1 overflow-y-auto p-3 sm:p-4">
-          <div className="flex items-center justify-between mb-3 text-xs text-t2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-t2">
             <span className="inline-flex items-center gap-2">
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {page ? (total === 0 ? 'No objects match.' : `${first}–${last} of ${total} objects`) : 'Loading objects…'}
@@ -217,6 +285,7 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
                 <span className="text-t3">· measurements in {page.scale_status.display_unit}</span>
               )}
             </span>
+            <SortControl datasetId={dataset.id} sort={sort} catalog={catalog} onChange={setSort} />
             {total > OBJECT_PAGE_SIZE && (
               <span className="inline-flex items-center gap-1">
                 <button type="button" aria-label="Previous page" disabled={state.page === 0}
@@ -243,9 +312,12 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
                 units={page.units}
                 highlight={highlight}
                 onOpen={openObject}
+                selected={selected.has(item.id)}
+                onSelect={toggleSelected}
               />
             ))}
           </div>
+        </div>
         </div>
       )}
     </div>

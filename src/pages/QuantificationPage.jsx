@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import SelectionScopeBanner from "../components/quantification/SelectionScopeBanner";
 import { Download, AlertTriangle, Info, LayoutGrid, Table2, Image as ImageIcon, Sigma } from "lucide-react";
 import {
   getQuantificationSummary,
@@ -72,6 +73,9 @@ const TabButton = ({ icon: Icon, label, active, onClick }) => (
 
 const QuantificationPage = () => {
   const { datasetId } = useParams();
+  // A selection loaded from the data manager: every number below covers only it.
+  const [searchParams] = useSearchParams();
+  const selectionId = searchParams.get("selection");
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [catalog, setCatalog] = useState([]);
@@ -118,7 +122,7 @@ const QuantificationPage = () => {
 
   // Identifies the row set: everything that changes which contours are exported and which
   // columns they carry. The viewer reuses its loaded table while this holds steady.
-  const dataKey = `${datasetId}:${activeProfileId}:${includeInProgress}:${includeUnreviewed}:${derivedVersion}`;
+  const dataKey = `${datasetId}:${activeProfileId}:${includeInProgress}:${includeUnreviewed}:${derivedVersion}:${selectionId}`;
 
   // Load the catalog + profiles once per dataset. The default profile is auto-created
   // server-side (geometry on all labels), so an existing dataset renders unchanged.
@@ -160,6 +164,7 @@ const QuantificationPage = () => {
           profileId: activeProfileId,
           excludeNotFullyAnnotated: !includeInProgress,
           excludeUnreviewed: !includeUnreviewed,
+          selectionId,
         });
         setData(response);
         const labelsToExpand = getLabelsToAutoExpandFromSummary(
@@ -175,7 +180,7 @@ const QuantificationPage = () => {
       }
     };
     loadData();
-  }, [datasetId, activeProfileId, includeInProgress, includeUnreviewed, derivedVersion]);
+  }, [datasetId, activeProfileId, includeInProgress, includeUnreviewed, derivedVersion, selectionId]);
 
   // The per-contour rows.
   //
@@ -202,6 +207,7 @@ const QuantificationPage = () => {
           profileId: activeProfileId,
           excludeNotFullyAnnotated: !includeInProgress,
           excludeUnreviewed: !includeUnreviewed,
+          selectionId,
         });
         if (cancelled) return;
         setRows(result.rows);
@@ -289,6 +295,7 @@ const QuantificationPage = () => {
         fileFormat: "csv",
         excludeNotFullyAnnotated: !includeInProgress,
         excludeUnreviewed: !includeUnreviewed,
+        selectionId,
       });
       const res = await fetch(url, { headers: getAuthHeaders() });
       if (!res.ok) throw new Error(`Export failed: ${res.status}`);
@@ -452,6 +459,7 @@ const QuantificationPage = () => {
             <div className="flex items-center justify-between">
               <div>
                 <h1 className="text-2xl font-bold text-t1">Dataset Quantifications</h1>
+                {selectionId && <SelectionScopeBanner datasetId={datasetId} selectionId={selectionId} />}
               </div>
               <div className="flex items-center space-x-3">
                 {canExport && (
@@ -563,7 +571,7 @@ const QuantificationPage = () => {
               icon={ImageIcon}
               label="Per image"
               active={false}
-              onClick={() => navigate(`/dataset/${datasetId}/quantifications/image`)}
+              onClick={() => navigate(`/dataset/${datasetId}/quantifications/image${selectionId ? `?selection=${selectionId}` : ''}`)}
             />
           </div>
         </div>

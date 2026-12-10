@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useCallback, useState } from "react";
-import { Search, Image as ImageIcon, Tag, Trash2, X } from "lucide-react";
+import { Search, Image as ImageIcon } from "lucide-react";
+import SelectionBar from "./objects/SelectionBar";
 import { itemMatches } from "../../../utils/stackItems";
 import { useLazyImageLoader } from "../../../hooks/useLazyImageLoader";
 import { useImageUpload } from "../../../hooks/useImageUpload";
@@ -35,9 +36,9 @@ const ImageGallery = ({ images, onImageClick, dataset, onDeleteImage, onImagesUp
   const galleryActions = useGalleryActions();
   const { can } = usePermissions(dataset);
   const canEditMetadata = can(Permission.IMAGE_METADATA_WRITE);
-  // Selecting is worth offering as soon as *some* bulk action is available, so a
-  // curator who may delete but not tag still gets checkboxes.
-  const canSelect = canEditMetadata || Boolean(onBulkDelete);
+  // Everyone may select: a selection can always be opened as a queue, whatever else
+  // the viewer may do with it.
+  const canSelect = true;
 
   // Which images the metadata editor is open on. Empty means closed; selection
   // for the bulk edit is separate, so an editor opened from one tile's tag
@@ -161,47 +162,19 @@ const ImageGallery = ({ images, onImageClick, dataset, onDeleteImage, onImagesUp
         onManageMetadataKeys={canEditMetadata ? () => setShowKeysModal(true) : undefined}
       />
 
-      {/* Bulk bar. Only present while something is selected, so the gallery does
-          not carry a permanently empty toolbar. */}
-      {canSelect && selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-2 border-b border-ln bg-acS">
-          <span className="text-sm font-medium text-ac">
-            {selectedIds.size} selected
-          </span>
-          {canEditMetadata && (
-            <button
-              onClick={() => setEditingImages(selectedImages)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent text-onAccent text-xs font-medium hover:brightness-110 transition-colors"
-            >
-              <Tag className="w-3.5 h-3.5" />
-              Edit metadata
-            </button>
-          )}
-          {onBulkDelete && (
-            <button
-              onClick={() => onBulkDelete(selectedImages)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-err text-onAccent text-xs font-medium hover:brightness-110 transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Delete selected
-            </button>
-          )}
-          {selectedIds.size < filteredImages.length && (
-            <button
-              onClick={selectAllFiltered}
-              className="px-2.5 py-1 rounded-lg text-xs font-medium text-ac hover:bg-hv transition-colors"
-            >
-              Select all {filteredImages.length} shown
-            </button>
-          )}
-          <button
-            onClick={() => setSelectedIds(new Set())}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-t2 hover:bg-hv transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-            Clear selection
-          </button>
-        </div>
+      {/* What to do with the selection; only present while something is selected. */}
+      {selectedIds.size > 0 && (
+        <SelectionBar
+          dataset={dataset}
+          kind="images"
+          items={selectedImages}
+          totalMatching={filteredImages.length}
+          onSelectAll={selectAllFiltered}
+          onClear={() => setSelectedIds(new Set())}
+          onChanged={onImagesUpdated}
+          onEditMetadata={canEditMetadata ? () => setEditingImages(selectedImages) : undefined}
+          onDeleteImages={onBulkDelete ? () => onBulkDelete(selectedImages) : undefined}
+        />
       )}
 
       {/* Image Grid */}

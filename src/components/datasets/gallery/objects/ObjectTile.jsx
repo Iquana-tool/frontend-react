@@ -27,15 +27,39 @@ export const tileValues = (item, { units = {}, highlight = [], limit = 3 } = {})
   return out;
 };
 
-const ObjectTile = ({ item, crop, units, highlight, onOpen }) => {
+/**
+ * One object of the grid. A click opens it in the annotator; the checkbox, or a click
+ * with Ctrl/Cmd (toggle) or Shift (range), selects it instead.
+ */
+const ObjectTile = ({ item, crop, units, highlight, onOpen, selected = false, onSelect }) => {
   const values = tileValues(item, { units, highlight });
+  const selecting = (event) => onSelect && (event.ctrlKey || event.metaKey || event.shiftKey);
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(item)}
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={(event) => (selecting(event) ? onSelect(item, event) : onOpen(item))}
+      onKeyDown={(event) => event.key === 'Enter' && onOpen(item)}
       title={`${item.label} #${item.id} on ${item.file_name}`}
-      className="group text-left rounded-lg border border-ln bg-p1 overflow-hidden hover:ring-2 hover:ring-ac focus:outline-none focus:ring-2 focus:ring-ac transition-shadow"
+      className={`group relative text-left rounded-lg border bg-p1 overflow-hidden cursor-pointer hover:ring-2 hover:ring-ac focus:outline-none focus:ring-2 focus:ring-ac transition-shadow select-none ${
+        selected ? 'border-ac ring-2 ring-ac' : 'border-ln'
+      }`}
     >
+      {onSelect && (
+        <input
+          type="checkbox"
+          checked={selected}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect(item, event);
+          }}
+          onChange={() => {}}
+          aria-label={`Select ${item.label} ${item.id}`}
+          className={`absolute top-2 left-2 z-10 w-4 h-4 accent-current cursor-pointer transition-opacity ${
+            selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          }`}
+        />
+      )}
       <div className="relative aspect-square bg-well">
         {crop?.src ? (
           <img src={crop.src} alt={`${item.label} ${item.id}`} className="w-full h-full object-cover" draggable={false} />
@@ -61,7 +85,7 @@ const ObjectTile = ({ item, crop, units, highlight, onOpen }) => {
           </div>
         ))}
       </div>
-    </button>
+    </div>
   );
 };
 
