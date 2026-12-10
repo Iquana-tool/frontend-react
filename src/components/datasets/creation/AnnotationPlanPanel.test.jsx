@@ -79,7 +79,7 @@ describe('AnnotationPlanPanel', () => {
     });
     expect(dispatch).toHaveBeenCalledWith({
       type: 'set', step: 'quantification',
-      patch: { metrics: expect.arrayContaining(['area']), derived: [FORMULA] },
+      patch: { metrics: expect.arrayContaining(['area']), planMetrics: expect.any(Array), derived: [FORMULA] },
     });
   });
 

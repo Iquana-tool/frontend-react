@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { proposeAnnotationPlan, refineAnnotationPlan } from '../../../api/annotation_plan';
 import {
-  applyPlan, defaultSelection, describeMeasurement, metadataContext,
+  appliedParts, applyPlan, defaultSelection, describeMeasurement, MAX_METADATA_COLUMNS, metadataContext,
 } from './annotationPlanModel';
 import { countLabels } from './wizardModel';
 import { NotAvailable } from './ui';
@@ -38,6 +38,7 @@ export const MeasurementRow = ({ measurement, check, checked, onToggle, metricNa
   const status = STATUS[check?.status] || STATUS.not_supported;
   const Icon = status.icon;
   const blocked = check?.status === 'not_supported';
+  const { adds, onPage } = appliedParts(measurement, check, metricNames);
   return (
     <label className={`flex items-start gap-3 p-3 border border-ln rounded-lg ${blocked ? 'opacity-70' : 'cursor-pointer hover:bg-hv'}`}>
       <input type="checkbox" className="mt-1 w-4 h-4" checked={checked && !blocked} disabled={blocked}
@@ -60,6 +61,11 @@ export const MeasurementRow = ({ measurement, check, checked, onToggle, metricNa
         {[...(check?.problems || []), ...(check?.notes || [])].map((line) => (
           <span key={line} className="block text-xs text-t3 mt-1">{line}</span>
         ))}
+        {adds.length > 0 && (
+          <span className="block text-xs text-t2 mt-1">
+            Using it adds {adds.join('; ')}.{onPage && ` ${onPage}`}
+          </span>
+        )}
       </span>
     </label>
   );
@@ -84,6 +90,7 @@ const AnnotationPlanPanel = ({ draft, dispatch, ctx }) => {
   const [open, setOpen] = useState(true);
 
   const metadata = useMemo(() => metadataContext(draft.metadata.csvSummary), [draft.metadata.csvSummary]);
+  const leftOut = (draft.metadata.csvSummary?.columns?.length || 0) - metadata.length;
   const metricNames = useMemo(
     () => Object.fromEntries((ctx.metrics || []).map((metric) => [metric.key, metric.name.toLowerCase()])),
     [ctx.metrics]
@@ -124,9 +131,10 @@ const AnnotationPlanPanel = ({ draft, dispatch, ctx }) => {
   });
 
   const use = () => {
-    const { tree, metrics, derived } = applyPlan(result.plan, result.checks, selected, draft.quantification.metrics);
+    const { tree, metrics, planMetrics, derived } = applyPlan(
+      result.plan, result.checks, selected, draft.quantification.metrics, draft.quantification.planMetrics);
     dispatch({ type: 'set', step: 'labels', patch: { tree } });
-    dispatch({ type: 'set', step: 'quantification', patch: { metrics, derived } });
+    dispatch({ type: 'set', step: 'quantification', patch: { metrics, planMetrics, derived } });
     setApplied({ labels: countLabels(tree), metrics: metrics.length, derived: derived.length });
     setOpen(false);
   };
@@ -163,6 +171,11 @@ const AnnotationPlanPanel = ({ draft, dispatch, ctx }) => {
               <>
                 Metadata it can compare by:
                 {metadata.map((column) => <span key={column.key} className="px-2 py-0.5 rounded-md bg-hv text-t2">{column.key}</span>)}
+                {leftOut > 0 && (
+                  <span>
+                    and {leftOut} more column{leftOut === 1 ? '' : 's'} not sent (at most {MAX_METADATA_COLUMNS}, categories first).
+                  </span>
+                )}
               </>
             ) : 'No metadata file chosen (step 3). Measurements cannot be compared across groups without one.'}
           </div>
