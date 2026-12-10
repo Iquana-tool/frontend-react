@@ -12,6 +12,7 @@ import {
   writeObjectState,
 } from '../../../../utils/objectQueryState';
 import ObjectFilterBar from './ObjectFilterBar';
+import ObjectQueryAssistant from './ObjectQueryAssistant';
 import ObjectTile from './ObjectTile';
 
 /**
@@ -21,7 +22,7 @@ import ObjectTile from './ObjectTile';
  * reloaded. Each change asks the backend for one page (ids, boxes, values), then streams
  * that page's crops in one request; each tile fills in as its crop arrives.
  */
-const ObjectsView = ({ dataset, assistant = null }) => {
+const ObjectsView = ({ dataset }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const state = useMemo(() => readObjectState(searchParams), [searchParams]);
@@ -90,7 +91,17 @@ const ObjectsView = ({ dataset, assistant = null }) => {
   return (
     <div className="h-full flex flex-col">
       <div className="px-3 sm:px-4 py-3 border-b border-ln space-y-3">
-        {assistant}
+        <ObjectQueryAssistant
+          dataset={dataset}
+          currentQuery={toObjectQuery(state)}
+          onQuery={(query) => update({
+            label_ids: query.label_ids || [],
+            where: query.where || [],
+            related: query.related || [],
+            exclude_unreviewed: Boolean(query.exclude_unreviewed),
+            exclude_not_fully_annotated: Boolean(query.exclude_not_fully_annotated),
+          })}
+        />
         <ObjectFilterBar
           state={state}
           labels={labels}

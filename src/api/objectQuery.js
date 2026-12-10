@@ -117,3 +117,16 @@ export const streamObjectCrops = async (datasetId, items, onCrop, { size = 256, 
   }
   handle(buffer + decoder.decode());
 };
+
+/**
+ * A sentence ("coral fragments of species X with at least 50 polyps") as an object query.
+ * Nothing is run; the answer is shown as editable filters.
+ * @param {Object|null} current - The query shown now, so "only from site Flat" refines it.
+ * @returns {Promise<{query:Object, paraphrase:string, notes:string[]}>}
+ */
+export const translateObjectQuery = async (datasetId, text, current = null) =>
+  handleApiError(await fetch(`${API_BASE_URL}/scene-graph/dataset/${datasetId}/objects/translate`, {
+    method: "POST",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ text, current }),
+  }));
