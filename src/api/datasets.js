@@ -15,17 +15,19 @@ export const fetchDatasets = async () => {
     }
 };
 
+// The description goes in the body: it says what the data is and what it is for, and can
+// run to a few paragraphs (up to 4000 characters), too long for a URL.
 export const createDataset = async (name, description, datasetType) => {
     try {
         const url = buildUrl(API_BASE_URL, '/datasets/create', {
             name: name,
-            description: description,
             dataset_type: datasetType
         });
 
         const response = await fetch(url, {
             method: "POST",
-            headers: getAuthHeaders(),
+            headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ description: description || "" }),
         });
         return handleApiError(response);
     } catch (error) {

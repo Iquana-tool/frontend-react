@@ -134,12 +134,17 @@ export const BasicsStep = ({ draft, dispatch, ctx }) => (
       />
       <label className="block">
         <span className="block text-sm font-medium text-t1 mb-2">Description</span>
+        <span className="block text-sm text-t3 mb-2">
+          What is this data, where does it come from, and what do you want to achieve with it? In the
+          Label space step, an assistant can turn this into what to annotate and measure.
+        </span>
         <textarea
-          rows={3}
+          rows={4}
+          maxLength={4000}
           value={draft.basics.description}
           onChange={(event) => dispatch({ type: 'setBasics', patch: { description: event.target.value } })}
-          placeholder="What is in the images, and what will be annotated?"
-          className="w-full px-4 py-3 bg-p1 border border-ln text-t1 rounded-lg focus:outline-none focus:ring-2 focus:ring-ac placeholder-t3 resize-none"
+          placeholder="e.g. Coral fragments from a heat-stress experiment, photographed weekly in control and heat tanks. We want to know whether heat changes fragment size, colour and polyp density."
+          className="w-full px-4 py-3 bg-p1 border border-ln text-t1 rounded-lg focus:outline-none focus:ring-2 focus:ring-ac placeholder-t3 resize-y"
         />
       </label>
 

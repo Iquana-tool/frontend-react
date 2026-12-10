@@ -150,7 +150,25 @@ describe('metadata CSV preview', () => {
   it('matches rows to queued image names case-insensitively', () => {
     const csv = 'file_name,site,depth\nA.png,reef,3\nb.png,lagoon,5\nmissing.png,x,1\n';
     expect(summarizeMetadataCsv(csv, ['a.png', 'b.png', 'c.png']))
-      .toEqual({ keys: ['site', 'depth'], rowCount: 3, matched: 2 });
+      .toMatchObject({ keys: ['site', 'depth'], rowCount: 3, matched: 2 });
+  });
+
+  it('reads semicolon and tab files, as European Excel and other tools write them', () => {
+    expect(summarizeMetadataCsv('File Name;tank;treatment\na.png;T1;heat\n', ['a.png']))
+      .toMatchObject({ keys: ['tank', 'treatment'], matched: 1 });
+    expect(summarizeMetadataCsv('image_name\ttank\na.png\tT1\n', ['a.png']))
+      .toMatchObject({ keys: ['tank'], matched: 1 });
+    // A comma inside a quoted semicolon cell does not change the delimiter.
+    expect(summarizeMetadataCsv('file_name;"note, long";x\na.png;"a, b";1\n', ['a.png']))
+      .toMatchObject({ keys: ['note, long', 'x'], matched: 1 });
+  });
+
+  it('keeps a few distinct values and a guessed type per column', () => {
+    const csv = 'file_name,treatment,depth\na.png,heat,3\nb.png,control,5.5\nc.png,heat,\n';
+    expect(summarizeMetadataCsv(csv, []).columns).toEqual([
+      { key: 'treatment', value_type: 'categorical', samples: ['heat', 'control'] },
+      { key: 'depth', value_type: 'number', samples: ['3', '5.5'] },
+    ]);
   });
 
   it('needs a file name column', () => {

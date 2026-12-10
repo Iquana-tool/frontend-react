@@ -172,7 +172,9 @@ export const templateById = (id) => BUILTIN_TEMPLATES.find((template) => templat
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_STEP_VALUES = {
-  quantification: { metrics: [...GEOMETRY] },
+  // `derived`: formulas from an annotation plan, with labels by name (see annotationPlanModel).
+  // `planMetrics`: the metrics the last applied plan added, so applying again can drop them.
+  quantification: { metrics: [...GEOMETRY], derived: [], planMetrics: [] },
   calibration: {
     scale: { enabled: true, mode: 'per_image', scaleX: '', scaleY: '', unit: 'mm' },
     response: { enabled: false, strategy: 'gray_wedge', card: null },
@@ -469,10 +471,29 @@ export const draftHasContent = (draft) =>
 // Metadata CSV preview (client side, before the dataset exists)
 // ---------------------------------------------------------------------------
 
-const FILENAME_HEADERS = ['file_name', 'filename', 'file', 'image'];
+// Same rules as the server's import (app/services/metadata_csv.py), so the preview
+// never rejects a file the import accepts.
+const FILENAME_HEADERS = ['file_name', 'filename', 'file', 'image', 'image_name'];
+
+/** "File Name", "file-name" and "file_name" are the same header. */
+const normalizeHeader = (header) => header.trim().toLowerCase().replace(/[\s-]+/g, '_');
+
+/**
+ * The delimiter of a CSV, from its header line: European Excel writes semicolons,
+ * some tools tabs. The one that occurs most often outside quotes wins.
+ */
+export const detectDelimiter = (headerLine) => {
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  let quoted = false;
+  for (const char of headerLine) {
+    if (char === '"') quoted = !quoted;
+    else if (!quoted && char in counts) counts[char] += 1;
+  }
+  return Object.entries(counts).reduce((best, entry) => (entry[1] > best[1] ? entry : best), [',', 0])[0];
+};
 
 /** Split one CSV line, honouring double quotes. Good enough for a preview. */
-const splitCsvLine = (line) => {
+const splitCsvLine = (line, delimiter = ',') => {
   const cells = [];
   let current = '';
   let quoted = false;
@@ -480,7 +501,7 @@ const splitCsvLine = (line) => {
     const char = line[i];
     if (char === '"') {
       if (quoted && line[i + 1] === '"') { current += '"'; i += 1; } else { quoted = !quoted; }
-    } else if (char === ',' && !quoted) {
+    } else if (char === delimiter && !quoted) {
       cells.push(current); current = '';
     } else {
       current += char;
@@ -497,16 +518,30 @@ const splitCsvLine = (line) => {
 export function summarizeMetadataCsv(text, imageNames) {
   const lines = String(text || '').replace(/^﻿/, '').split(/\r?\n/).filter((line) => line.trim());
   if (!lines.length) return { error: 'The file is empty.' };
-  const header = splitCsvLine(lines[0]);
-  const nameColumn = header.findIndex((cell) => FILENAME_HEADERS.includes(cell.toLowerCase()));
+  const delimiter = detectDelimiter(lines[0]);
+  const header = splitCsvLine(lines[0], delimiter);
+  const nameColumn = header.findIndex((cell) => FILENAME_HEADERS.includes(normalizeHeader(cell)));
   if (nameColumn < 0) {
-    return { error: `No file name column. Name one column ${FILENAME_HEADERS.map((h) => `"${h}"`).join(', ')}.` };
+    return {
+      error: `No file name column. The first row has ${header.length === 1 ? 'one column' : `${header.length} columns`}`
+        + ` (${header.slice(0, 5).map((h) => `"${h}"`).join(', ')}); name one ${FILENAME_HEADERS.map((h) => `"${h}"`).join(', ')}.`,
+    };
   }
   const queued = new Set(imageNames.map((name) => name.toLowerCase()));
-  const rows = lines.slice(1).map(splitCsvLine);
+  const rows = lines.slice(1).map((line) => splitCsvLine(line, delimiter));
   const matched = rows.filter((row) => queued.has(String(row[nameColumn] || '').toLowerCase())).length;
+  // A few distinct values and a guessed type per column, for the annotation-plan assistant.
+  const columns = header
+    .map((key, index) => ({ key, index }))
+    .filter(({ index }) => index !== nameColumn)
+    .map(({ key, index }) => {
+      const values = rows.map((row) => String(row[index] ?? '').trim()).filter(Boolean);
+      const numeric = values.length > 0 && values.every((value) => value !== '' && Number.isFinite(Number(value)));
+      return { key, value_type: numeric ? 'number' : 'categorical', samples: [...new Set(values)].slice(0, 5) };
+    });
   return {
-    keys: header.filter((_, index) => index !== nameColumn),
+    keys: columns.map((column) => column.key),
+    columns,
     rowCount: rows.length,
     matched,
   };

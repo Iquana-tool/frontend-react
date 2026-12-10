@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import {
-  CornerDownRight, FlaskConical, Info, Loader2, Palette, Plus, Ruler, Sparkles, Trash2, Wand2,
+  CornerDownRight, FlaskConical, Info, Loader2, Palette, Plus, Ruler, Sparkles, Trash2,
 } from 'lucide-react';
 import Switch from '../../ui/Switch';
-import { generateLabelSpace } from '../../../api/label_space';
+import AnnotationPlanPanel from './AnnotationPlanPanel';
 import {
   DOMAIN_RECOMMENDATIONS, addLabel, countLabels, flattenLabels, labelNameTaken, metricRequirements,
   removeLabel, renameLabel, requiredCalibrations, splitQueuedFiles, templateById,
 } from './wizardModel';
 import {
-  CheckCard, InfoBox, NotAvailable, OptionCard, SectionTitle, StepHeader, TextInput,
+  CheckCard, InfoBox, OptionCard, SectionTitle, StepHeader, TextInput,
 } from './ui';
 
 /** "Pre-filled by …" banner with a reset link, shown on steps a template or copy filled. */
@@ -60,6 +60,12 @@ const LabelNode = ({ node, path, onRename, onRemove, onAddChild }) => {
           onChange={(event) => onRename(path, event.target.value)}
           className="flex-1 min-w-0 px-3 py-1.5 bg-p1 border border-ln rounded-md text-sm text-t1 focus:outline-none focus:ring-2 focus:ring-ac"
         />
+        {node.attributes?.map((attribute) => (
+          <span key={attribute.name} className="px-1.5 py-0.5 rounded bg-hv text-xs text-t2 shrink-0"
+            title={`Attribute${attribute.options?.length ? `: ${attribute.options.join(', ')}` : ` (${attribute.value_type})`}`}>
+            {attribute.name}
+          </span>
+        ))}
         <button type="button" onClick={() => setAdding(true)} className="p-1.5 rounded-md text-t3 hover:text-ac hover:bg-hv"
           title={`Add a part of ${node.name}`} aria-label={`Add a sub-label to ${node.name}`}>
           <Plus className="w-4 h-4" />
@@ -97,14 +103,10 @@ const LabelNode = ({ node, path, onRename, onRemove, onAddChild }) => {
   );
 };
 
-const draftToTree = (labels) => (labels || []).map((label) => ({ name: label.name, children: draftToTree(label.children) }));
-
 export const LabelSpaceStep = ({ draft, dispatch, ctx }) => {
   const tree = draft.labels.tree;
   const [newName, setNewName] = useState('');
   const [error, setError] = useState(null);
-  const [description, setDescription] = useState(draft.basics.description);
-  const [generating, setGenerating] = useState(false);
   const setTree = (next) => dispatch({ type: 'set', step: 'labels', patch: { tree: next } });
 
   const tryAdd = (parentPath, name) => {
@@ -117,19 +119,6 @@ export const LabelSpaceStep = ({ draft, dispatch, ctx }) => {
     return true;
   };
 
-  const generate = async () => {
-    setGenerating(true);
-    setError(null);
-    try {
-      const response = await generateLabelSpace(description);
-      setTree(draftToTree(response?.draft?.labels));
-    } catch (exc) {
-      setError(exc.message || 'The label space could not be drafted.');
-    } finally {
-      setGenerating(false);
-    }
-  };
-
   return (
     <>
       <StepHeader step={6} total={12} group="Definitions" title="What will be annotated?">
@@ -138,8 +127,9 @@ export const LabelSpaceStep = ({ draft, dispatch, ctx }) => {
         automatically.
       </StepHeader>
       <ProvenanceBanner draft={draft} dispatch={dispatch} step="labels" />
+      <AnnotationPlanPanel draft={draft} dispatch={dispatch} ctx={ctx} />
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_22rem] gap-8 max-w-6xl">
+      <div className="max-w-4xl">
         <div>
           <div className="flex gap-2">
             <input
@@ -176,34 +166,6 @@ export const LabelSpaceStep = ({ draft, dispatch, ctx }) => {
           )}
         </div>
 
-        <aside className="rounded-xl border border-ln bg-p1 p-5 h-fit">
-          <div className="flex items-center gap-2 font-semibold text-t1">
-            <Wand2 className="w-4 h-4 text-ac" aria-hidden="true" /> Describe it instead
-          </div>
-          {ctx.labelSpaceConfig?.enabled ? (
-            <>
-              <p className="mt-2 text-sm text-t2">Describe what is in the images and a draft label space is proposed. It replaces the list on the left; edit it afterwards.</p>
-              <textarea
-                rows={4}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                className="mt-3 w-full px-3 py-2 bg-well border border-ln rounded-lg text-sm text-t1 focus:outline-none focus:ring-2 focus:ring-ac resize-none"
-                placeholder="e.g. Retina OCT B-scans with fluid pockets and drusen"
-              />
-              <button
-                type="button"
-                onClick={generate}
-                disabled={generating || !description.trim()}
-                className="mt-3 w-full inline-flex justify-center items-center gap-2 px-4 py-2 rounded-lg border border-acLn bg-acS text-ac font-medium disabled:opacity-50"
-              >
-                {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {generating ? 'Drafting…' : 'Draft labels'}
-              </button>
-            </>
-          ) : (
-            <p className="mt-2"><NotAvailable>Drafting labels from a description needs a language model, which this instance has not configured.</NotAvailable></p>
-          )}
-        </aside>
       </div>
     </>
   );
@@ -225,6 +187,7 @@ const KIND_PHRASE = { scale: 'needs scale', response: 'needs colour response' };
 
 export const QuantificationStep = ({ draft, dispatch, ctx }) => {
   const selected = draft.quantification.metrics;
+  const derived = draft.quantification.derived || [];
   const requirements = metricRequirements(ctx.kinds);
   const implied = requiredCalibrations(selected, ctx.kinds);
   const toggle = (key, on) => dispatch({
@@ -273,6 +236,32 @@ export const QuantificationStep = ({ draft, dispatch, ctx }) => {
               </section>
             );
           })}
+          {derived.length > 0 && (
+            <section>
+              <SectionTitle aside={`${derived.length} from your plan`}>Derived measurements</SectionTitle>
+              <ul className="space-y-2">
+                {derived.map((definition) => (
+                  <li key={definition.key} className="flex items-start gap-3 p-3 border border-ln rounded-lg bg-p1">
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-medium text-t1">{definition.name}</span>
+                      <span className="block text-sm text-t2">
+                        Per {definition.label_names.join(', ')}{definition.description ? ` · ${definition.description}` : ''}
+                      </span>
+                    </span>
+                    <button type="button" aria-label={`Remove ${definition.name}`}
+                      onClick={() => dispatch({
+                        type: 'set', step: 'quantification',
+                        patch: { derived: derived.filter((entry) => entry.key !== definition.key) },
+                      })}
+                      className="p-1.5 rounded-md text-t3 hover:text-err hover:bg-hv">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-t3">Created with the dataset; edit them on the Quantification page afterwards.</p>
+            </section>
+          )}
         </div>
 
         <aside className="space-y-4">
