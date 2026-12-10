@@ -13,7 +13,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { RelationIcon } from '../sceneGraph/icons';
+import Tooltip from './primitives/Tooltip';
 import { getObjectDisplayName, getObjectState, isReviewed } from './objectViewModel';
+import { reasonPreviewFor } from './reworkQueueModel';
 import { withAlpha } from './labelColorUtils';
 
 /** Approved / pending / unlabelled badge, with the tooltip copy from the design. */
@@ -101,6 +103,8 @@ const ObjectRow = ({
   dragging,
   dropHint,
   relationshipCount = 0,
+  reworkPoints = [],
+  onOpenRework,
   onToggleExpand,
   onSelect,
   onDoubleClick,
@@ -121,6 +125,7 @@ const ObjectRow = ({
 }) => {
   const unlabelled = getObjectState(object) === 'unlabelled';
   const reviewed = isReviewed(object);
+  const hasRework = reworkPoints.length > 0;
 
   const background = selected
     ? withAlpha(color, 0.22)
@@ -133,6 +138,7 @@ const ObjectRow = ({
       role="treeitem"
       aria-selected={selected}
       aria-expanded={hasChildren ? expanded : undefined}
+      data-rework={hasRework ? 'true' : undefined}
       draggable
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -204,12 +210,37 @@ const ObjectRow = ({
         </button>
       )}
 
+      {hasRework && (
+        <Tooltip
+          label={reasonPreviewFor(reworkPoints)}
+          placement="bottomRightTight"
+          compact
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenRework?.();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.stopPropagation();
+            }}
+            aria-label={`Show rework for ${getObjectDisplayName(object)}`}
+            className="inline-flex items-center h-[16px] px-[5px] rounded-4 border border-revLn bg-revBg text-rev text-badge font-bold whitespace-nowrap flex-none hover:bg-revBg2 transition-colors"
+          >
+            Needs rework
+          </button>
+        </Tooltip>
+      )}
+
       <StateBadge object={object} />
 
       {/* Actions appear on hover or while selected, keeping idle rows compact. */}
       <div
         className={`flex items-center gap-[2px] flex-none transition-opacity ${
-          selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+          selected
+            ? 'opacity-100'
+            : 'w-0 overflow-hidden opacity-0 group-hover:w-auto group-hover:overflow-visible group-hover:opacity-100 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100'
         }`}
       >
         <RowAction icon={BarChart2} label="Object stats" tone="t3" onClick={onShowStats} />

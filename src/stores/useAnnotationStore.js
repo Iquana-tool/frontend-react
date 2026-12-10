@@ -25,6 +25,7 @@ import { createCalibrationSlice } from './slices/calibrationSlice';
 import { createHistorySlice } from './slices/historySlice';
 import { createSceneGraphSlice } from './slices/sceneGraphSlice';
 import { createInferenceSlice } from './slices/inferenceSlice';
+import { createRejectionsSlice } from './slices/rejectionsSlice';
 
 /**
  * Combined annotation store using Zustand with Immer middleware
@@ -78,6 +79,7 @@ const useAnnotationStore = create()(
         ...createHistorySlice(set),
         ...createSceneGraphSlice(set),
         ...createInferenceSlice(set),
+        ...createRejectionsSlice(set),
       }))
     ),
     { name: 'annotation-store' }

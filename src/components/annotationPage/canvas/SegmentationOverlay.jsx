@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import ReactDOM from 'react-dom';
+import { RotateCcw } from 'lucide-react';
 import { 
   useCurrentMask, 
   useObjectsList, 
@@ -29,6 +30,13 @@ import {
   useOutlineSettings,
   useInferenceRun,
   useCurrentMaskId,
+  useCurrentImage,
+  useRejectionsList,
+  useRejectionsLoading,
+  useRejectionsError,
+  useRejectionsSourceKey,
+  useRejectionsVersion,
+  useRejectionsLoadedVersion,
 } from '../../../stores/selectors/annotationSelectors';
 import useAnnotationStore from '../../../stores/useAnnotationStore';
 import { useZoomToObject } from '../../../hooks/useZoomToObject';
@@ -51,6 +59,8 @@ import {
   UNLABELLED_COLOR,
 } from '../workspace/annotationStyles';
 import { getObjectState } from '../workspace/objectViewModel';
+import { reasonPreviewFor } from '../workspace/reworkQueueModel';
+import { buildRejectionSourceKey } from '../../../hooks/useRejections';
 import RelationshipOverlay from './RelationshipOverlay';
 import { useReviewFeedback, useReviewSpotlight } from '../../../contexts/ReviewSessionContext';
 import useActiveRelationships from '../sceneGraph/useActiveRelationships';
@@ -61,6 +71,23 @@ import { SENT_BACK_COLOR, outlineLength } from './reviewFeedback';
 
 /** Opacity of the other objects while one is under review. */
 const REVIEW_DIM_OPACITY = 0.35;
+
+/** Floating purple pill showing an object's open rework reason on canvas hover. */
+const ReworkReasonPill = ({ reason }) => (
+  <span
+    data-testid="canvas-rework-reason"
+    className="inline-flex items-center gap-[4px] px-[7px] py-[2px] rounded-5 text-[10px] font-semibold whitespace-nowrap max-w-[220px] truncate"
+    style={{
+      background: 'rgba(24, 16, 40, 0.94)',
+      color: '#d8b4fe',
+      border: `1px solid ${SENT_BACK_COLOR}`,
+      boxShadow: '0 3px 12px rgba(0,0,0,.35)',
+    }}
+  >
+    <RotateCcw size={10} className="flex-none" />
+    <span className="truncate">{reason}</span>
+  </span>
+);
 
 
 const SegmentationOverlay = ({ canvasRef, zoomLevel = 1, panOffset = { x: 0, y: 0 } }) => {
@@ -218,6 +245,21 @@ const SegmentationOverlay = ({ canvasRef, zoomLevel = 1, panOffset = { x: 0, y: 
   // back; a verdict leaves its mark (see ReviewFeedbackLayer). Marks belong to
   // one image: leaving it drops them, so a ghost never shows on another image.
   const currentMaskId = useCurrentMaskId();
+  const currentImage = useCurrentImage();
+  const openRejections = useRejectionsList();
+  const rejectionsLoading = useRejectionsLoading();
+  const rejectionsError = useRejectionsError();
+  const rejectionsSourceKey = useRejectionsSourceKey();
+  const rejectionsVersion = useRejectionsVersion();
+  const rejectionsLoadedVersion = useRejectionsLoadedVersion();
+  const activeRejectionSourceKey = buildRejectionSourceKey(currentImage?.stackId ?? null, currentMaskId);
+  const rejectionsSynced =
+    activeRejectionSourceKey != null &&
+    rejectionsSourceKey === activeRejectionSourceKey &&
+    !rejectionsLoading &&
+    !rejectionsError &&
+    rejectionsLoadedVersion === rejectionsVersion;
+  const currentFrameIndex = currentImage?.stackId != null ? (currentImage.frameIndex ?? null) : null;
   const { marks: allVerdictMarks, keepVerdictMarksOf } = useReviewFeedback();
   useEffect(() => {
     keepVerdictMarksOf(currentMaskId);
@@ -226,16 +268,94 @@ const SegmentationOverlay = ({ canvasRef, zoomLevel = 1, panOffset = { x: 0, y: 
     () => allVerdictMarks.filter((mark) => mark.maskId === currentMaskId),
     [allVerdictMarks, currentMaskId]
   );
-  const sentBackContourIds = useMemo(
-    () => new Set(verdictMarks.filter((mark) => mark.kind === 'sentBack').map((mark) => String(mark.contourId))),
-    [verdictMarks]
-  );
+  const coveredMarkIdsRef = useRef({ sourceKey: null, ids: new Set() });
+  if (coveredMarkIdsRef.current.sourceKey !== activeRejectionSourceKey) {
+    coveredMarkIdsRef.current = { sourceKey: activeRejectionSourceKey, ids: new Set() };
+  }
+  useEffect(() => {
+    if (!rejectionsSynced) return;
+    for (const mark of verdictMarks) {
+      if (mark.kind === 'sentBack' && mark.id != null) {
+        coveredMarkIdsRef.current.ids.add(mark.id);
+      }
+    }
+  }, [rejectionsSynced, verdictMarks]);
+  const { sentBackContourIds, reworkReasonsByContourId } = useMemo(() => {
+    const ids = new Set();
+    const byContour = new Map();
+
+    for (const rejection of openRejections || []) {
+      if (rejection?.contour_id == null) continue;
+      if (
+        currentFrameIndex != null &&
+        rejection.frame_index != null &&
+        rejection.frame_index !== currentFrameIndex
+      ) {
+        continue;
+      }
+      const key = String(rejection.contour_id);
+      ids.add(key);
+      if (!byContour.has(key)) byContour.set(key, []);
+      byContour.get(key).push(rejection);
+    }
+
+    const reasons = new Map();
+    for (const [key, points] of byContour.entries()) {
+      const preview = reasonPreviewFor(points);
+      if (preview) reasons.set(key, preview);
+    }
+
+    const hasLoadedSource =
+      activeRejectionSourceKey != null && rejectionsSourceKey === activeRejectionSourceKey;
+    for (const mark of verdictMarks) {
+      if (mark.kind !== 'sentBack' || mark.contourId == null) continue;
+      const covered = mark.rejectionVersion != null
+        ? hasLoadedSource && rejectionsLoadedVersion >= mark.rejectionVersion
+        : rejectionsSynced || (mark.id != null && coveredMarkIdsRef.current.ids.has(mark.id));
+      if (covered) continue;
+      const key = String(mark.contourId);
+      ids.add(key);
+      if (!reasons.has(key) && mark.reason) {
+        reasons.set(key, mark.reason);
+      }
+    }
+
+    return { sentBackContourIds: ids, reworkReasonsByContourId: reasons };
+  }, [
+    openRejections,
+    currentFrameIndex,
+    activeRejectionSourceKey,
+    rejectionsSourceKey,
+    rejectionsLoadedVersion,
+    rejectionsSynced,
+    verdictMarks,
+  ]);
   const reviewTargetId =
     workspaceMode === 'review' &&
     reviewSpotlight &&
     visibleObjects.some((object) => object.id === reviewSpotlight.objectId)
       ? reviewSpotlight.objectId
       : null;
+
+  const computeChipAnchor = (object) => {
+    const centroid = getCentroid(object);
+    if (!centroid) return null;
+    // A chip centred on the centroid fully covers objects shorter than its own
+    // rendered height — exactly what happens with a small annotation nested
+    // inside a larger one. Once the object's own bbox can't contain the chip,
+    // anchor it just above the shape instead of on top of it.
+    const bbox = getBoundingBox(object);
+    const bboxHeightPx = bbox
+      ? ((bbox.maxY - bbox.minY) / 100) * imageDimensions.height * zoomLevel
+      : Infinity;
+    const above = !!bbox && bboxHeightPx < CHIP_HEIGHT_PX * 1.4;
+    return {
+      anchorX: above ? (bbox.minX + bbox.maxX) / 2 : centroid.x,
+      anchorY: above ? bbox.minY : centroid.y,
+      above,
+      area: bbox ? (bbox.maxX - bbox.minX) * (bbox.maxY - bbox.minY) : 0,
+    };
+  };
 
   /**
    * Which objects get a chip, and where.
@@ -259,8 +379,8 @@ const SegmentationOverlay = ({ canvasRef, zoomLevel = 1, panOffset = { x: 0, y: 
         continue;
       }
 
-      const centroid = getCentroid(object);
-      if (!centroid) continue;
+      const anchor = computeChipAnchor(object);
+      if (!anchor) continue;
 
       const pinned = selectedObjects.includes(object.id)
         || hoveredObjectId === object.id
@@ -269,31 +389,19 @@ const SegmentationOverlay = ({ canvasRef, zoomLevel = 1, panOffset = { x: 0, y: 
       // pointing at or working on is named.
       if (chipMode === 'minimal' && !pinned) continue;
 
-      // A chip centred on the centroid fully covers objects shorter than its own
-      // rendered height — exactly what happens with a small annotation nested
-      // inside a larger one. Once the object's own bbox can't contain the chip,
-      // anchor it just above the shape instead of on top of it.
-      const bbox = getBoundingBox(object);
-      const bboxHeightPx = bbox
-        ? ((bbox.maxY - bbox.minY) / 100) * imageDimensions.height * zoomLevel
-        : Infinity;
-      const above = !!bbox && bboxHeightPx < CHIP_HEIGHT_PX * 1.4;
-      const anchorX = above ? (bbox.minX + bbox.maxX) / 2 : centroid.x;
-      const anchorY = above ? bbox.minY : centroid.y;
-
       candidates.push({
         id: object.id,
         object,
         text: getChipLabel(object, { detailed: pinned }),
         // Screen-space anchor. The overlay's own offset is common to every chip
         // and so cancels out of the overlap tests; only the scale matters.
-        x: (imageDimensions.x + (anchorX / 100) * imageDimensions.width) * zoomLevel,
-        y: (imageDimensions.y + (anchorY / 100) * imageDimensions.height) * zoomLevel,
-        anchorX,
-        anchorY,
-        above,
+        x: (imageDimensions.x + (anchor.anchorX / 100) * imageDimensions.width) * zoomLevel,
+        y: (imageDimensions.y + (anchor.anchorY / 100) * imageDimensions.height) * zoomLevel,
+        anchorX: anchor.anchorX,
+        anchorY: anchor.anchorY,
+        above: anchor.above,
         pinned,
-        area: bbox ? (bbox.maxX - bbox.minX) * (bbox.maxY - bbox.minY) : 0,
+        area: anchor.area,
       });
     }
 
@@ -678,11 +786,16 @@ const SegmentationOverlay = ({ canvasRef, zoomLevel = 1, panOffset = { x: 0, y: 
           getObjectState(object) === 'unlabelled' ? UNLABELLED_COLOR : object.color;
         // A chip of a just-revealed outline follows its pop-in rather than leading it.
         const chipDelay = revealDelays?.[object.contour_id];
+        const contourKey = getContourId(object);
+        const reworkReason =
+          !refinementModeActive && hoveredObjectId === object.id && contourKey != null
+            ? reworkReasonsByContourId.get(String(contourKey))
+            : null;
 
         return (
           <div
             key={`chip-${object.id}`}
-            className="absolute pointer-events-none select-none"
+            className="absolute pointer-events-none select-none flex flex-col items-center gap-[3px]"
             style={{
               left: `${imageDimensions.x + (candidate.anchorX / 100) * imageDimensions.width}px`,
               top: `${imageDimensions.y + (candidate.anchorY / 100) * imageDimensions.height}px`,
@@ -730,9 +843,49 @@ const SegmentationOverlay = ({ canvasRef, zoomLevel = 1, panOffset = { x: 0, y: 
               />
               {candidate.text}
             </span>
+            {reworkReason && <ReworkReasonPill reason={reworkReason} />}
           </div>
         );
       })}
+
+      {/* When label chips are hidden (e.g. chipMode === 'off'), still show the
+          rework reason on hover for sent-back objects. */}
+      {(() => {
+        if (refinementModeActive || hoveredObjectId == null || imageDimensions.width <= 0) {
+          return null;
+        }
+        const hoveredObject = visibleObjects.find((obj) => obj.id === hoveredObjectId);
+        if (!hoveredObject) return null;
+        const contourKey = getContourId(hoveredObject);
+        const reworkReason = contourKey != null
+          ? reworkReasonsByContourId.get(String(contourKey))
+          : null;
+        if (!reworkReason) return null;
+        const chipAlreadyShown =
+          chipPlan.visible.has(hoveredObject.id) &&
+          (!relations.focusIds || relations.focusIds.has(hoveredObject.id));
+        if (chipAlreadyShown) return null;
+        const anchor = computeChipAnchor(hoveredObject);
+        if (!anchor) return null;
+
+        return (
+          <div
+            key={`rework-hover-${hoveredObject.id}`}
+            className="absolute pointer-events-none select-none"
+            style={{
+              left: `${imageDimensions.x + (anchor.anchorX / 100) * imageDimensions.width}px`,
+              top: `${imageDimensions.y + (anchor.anchorY / 100) * imageDimensions.height}px`,
+              transformOrigin: 'top left',
+              transform: anchor.above
+                ? `scale(${1 / zoomLevel}) translate(-50%, calc(-100% - ${CHIP_GAP_PX}px))`
+                : `scale(${1 / zoomLevel}) translate(-50%, -50%)`,
+              zIndex: 35,
+            }}
+          >
+            <ReworkReasonPill reason={reworkReason} />
+          </div>
+        );
+      })()}
 
       <RelationshipOverlay
         edges={relations.edges}
@@ -789,14 +942,14 @@ const SegmentationOverlay = ({ canvasRef, zoomLevel = 1, panOffset = { x: 0, y: 
           strokeWidth = style.strokeWidth;
           glowIntensity = isSelected ? 6 : 0;
           strokeColor = style.stroke;
-          // Sent back in this visit: purple and dashed until the reviewer
-          // leaves the image, so it stays clear what is going back.
+          // Sent back in this visit or with open rework feedback: purple and dashed
+          // so it stays clear what needs rework.
           if (sentBackContourIds.has(String(getContourId(object)))) {
             const dashUnit = style.vectorEffect === 'non-scaling-stroke' ? 1 : unitsPerScreenPx;
             normalStyle = {
               ...style,
               stroke: SENT_BACK_COLOR,
-              fill: hexToRgba(SENT_BACK_COLOR, 0.06),
+              fill: hexToRgba(SENT_BACK_COLOR, isHovered ? 0.16 : 0.08),
               strokeDasharray: `${6 * dashUnit} ${4 * dashUnit}`,
               marchingAnts: false,
             };

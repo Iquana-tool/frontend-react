@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, RotateCcw, X } from 'lucide-react';
 import { fetchRejectionReasons, rejectMask } from '../../../api/reviews';
+import useAnnotationStore from '../../../stores/useAnnotationStore';
 
 const readableError = (err, fallback) =>
   (err?.message || '').replace(/^API Error:\s*/i, '') || fallback;
@@ -78,6 +79,7 @@ const RejectMaskModal = ({
         note: note.trim() || null,
         contourId,
       });
+      useAnnotationStore.getState().bumpRejections();
       if (onRejected) onRejected(response.rejection);
       onClose();
     } catch (err) {
