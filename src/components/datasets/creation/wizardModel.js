@@ -173,7 +173,8 @@ export const templateById = (id) => BUILTIN_TEMPLATES.find((template) => templat
 
 export const DEFAULT_STEP_VALUES = {
   // `derived`: formulas from an annotation plan, with labels by name (see annotationPlanModel).
-  quantification: { metrics: [...GEOMETRY], derived: [] },
+  // `planMetrics`: the metrics the last applied plan added, so applying again can drop them.
+  quantification: { metrics: [...GEOMETRY], derived: [], planMetrics: [] },
   calibration: {
     scale: { enabled: true, mode: 'per_image', scaleX: '', scaleY: '', unit: 'mm' },
     response: { enabled: false, strategy: 'gray_wedge', card: null },
