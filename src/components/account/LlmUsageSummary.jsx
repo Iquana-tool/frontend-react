@@ -78,16 +78,24 @@ const LlmUsageSummary = ({ load, emptyText = 'No LLM calls in this period.' }) =
     let cancelled = false;
     setLoading(true);
     setError(null);
+    // Forget the previous period's numbers at once: if this load fails, the card must not
+    // show them under the newly selected period.
+    setUsage(null);
     load(days)
       .then((response) => !cancelled && setUsage(response.usage))
-      .catch((err) => !cancelled && setError(readableError(err, 'Could not load the LLM usage.')))
+      .catch((err) => {
+        if (cancelled) return;
+        setUsage(null);
+        setError(readableError(err, 'Could not load the LLM usage.'));
+      })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
   }, [load, days]);
 
-  const totals = usage?.totals;
+  // Totals are only shown for the period they were loaded for.
+  const totals = usage && (usage.days == null || usage.days === days) ? usage.totals : null;
 
   return (
     <div className="space-y-4">
@@ -150,6 +158,9 @@ const LlmUsageSummary = ({ load, emptyText = 'No LLM calls in this period.' }) =
           )}
         </>
       ) : null}
+      <p className="text-xs text-warn">
+        Usage data might be incorrect, please always check your API provider for exact usage data.
+      </p>
     </div>
   );
 };
