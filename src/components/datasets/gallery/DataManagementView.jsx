@@ -1,8 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Boxes, Images } from "lucide-react";
-import ImageGallery from "./ImageGallery";
-import ObjectsView from "./objects/ObjectsView";
+import DataBrowser from "./objects/DataBrowser";
 import { usePermissions, Permission } from "../../../hooks/usePermissions";
 import * as api from "../../../api";
 import { itemType } from "../../ui/ItemTypeBadge";
@@ -21,16 +18,6 @@ const DataManagementView = ({ images, dataset, onBack, onImageClick, onImagesUpd
   const [isDeleting, setIsDeleting] = useState(false);
   const { can } = usePermissions(dataset);
   const canDelete = can(Permission.IMAGE_DELETE);
-  // Images or single objects. In the URL, with the object view's filter, so a view of
-  // objects can be shared and reloaded.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const view = searchParams.get("view") === "objects" ? "objects" : "images";
-  const switchView = (next) => {
-    const params = new URLSearchParams(searchParams);
-    if (next === "objects") params.set("view", "objects");
-    else ["view", "q", "page"].forEach((key) => params.delete(key));
-    setSearchParams(params);
-  };
 
   const handleImageClick = (image) => {
     // Navigate to annotation page
@@ -108,43 +95,22 @@ const DataManagementView = ({ images, dataset, onBack, onImageClick, onImagesUpd
           <h2 className="text-lg sm:text-xl font-bold text-t1">
             Data Management
           </h2>
-          <div className="inline-flex rounded-lg border border-ln p-0.5 bg-well" role="tablist" aria-label="Show">
-            {[
-              { key: "images", label: "Images", Icon: Images },
-              { key: "objects", label: "Objects", Icon: Boxes },
-            ].map(({ key, label, Icon }) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={view === key}
-                onClick={() => switchView(key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-sm transition-colors ${
-                  view === key ? "bg-p1 text-t1 shadow-sm font-medium" : "text-t2 hover:text-t1"
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
+      {/* Images and objects under one filter: no label shows images, a label its objects. */}
       <div className="flex-1 overflow-hidden">
-        {view === "objects" ? (
-          <ObjectsView dataset={dataset} />
-        ) : (
-        <ImageGallery 
-          images={images}
-          onImageClick={handleImageClick}
+        <DataBrowser
           dataset={dataset}
-          onDeleteImage={handleDeleteSingle}
-          onImagesUpdated={onImagesUpdated}
-          onBulkDelete={canDelete ? setPendingDelete : undefined}
-          onShowQuantifications={onShowQuantifications}
+          images={images}
+          galleryProps={{
+            onImageClick: handleImageClick,
+            onDeleteImage: handleDeleteSingle,
+            onImagesUpdated,
+            onBulkDelete: canDelete ? setPendingDelete : undefined,
+            onShowQuantifications,
+          }}
         />
-        )}
       </div>
 
       {/* Delete Confirmation Modal */}

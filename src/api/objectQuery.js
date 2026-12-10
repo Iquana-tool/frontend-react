@@ -130,3 +130,16 @@ export const translateObjectQuery = async (datasetId, text, current = null) =>
     headers: getAuthHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ text, current }),
   }));
+
+/**
+ * The images a query selects (no label: by image conditions and the objects they hold),
+ * and the matching objects per label for the label chips.
+ * @returns {Promise<{image_ids:number[], total:number, label_counts:Object<string,number>, units:Object}>}
+ */
+export const matchImages = async (datasetId, query, signal) =>
+  handleApiError(await fetch(`${API_BASE_URL}/scene-graph/dataset/${datasetId}/images/match`, {
+    method: "POST",
+    headers: getAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(query),
+    signal,
+  }));

@@ -1,14 +1,17 @@
 /**
- * The data manager's object view: its filter state, how it lives in the URL, and how a
- * condition reads as text.
+ * The data manager's filter -- one query for images and objects: its state, how it lives
+ * in the URL, and how a condition reads as text. No label in the query shows images;
+ * a label shows that label's objects.
  *
  * The state is the backend's `ObjectQuery` (app/services/object_query.py) minus the
- * metric columns, plus the page. It is kept in the URL (`?view=objects&q=…&page=…`) so a
+ * metric columns, plus the page. It is kept in the URL (`?q=…&page=…`) so a
  * view can be shared and survives a reload. One list of conditions covers every kind --
  * attribute, image metadata, measurement, derived measurement, child count -- because
  * that is what the backend takes and what a sentence translated by the assistant turns
  * into.
  */
+
+import { getPhase, stateLabel } from './imageStatus';
 
 export const OBJECT_PAGE_SIZE = 60;
 
@@ -47,6 +50,7 @@ export const conditionKind = (condition) => {
   if (condition.metric != null) return 'metric';
   if (condition.derived != null) return 'derived';
   if (condition.child_count != null) return 'child_count';
+  if (condition.image_status != null) return 'image_status';
   return null;
 };
 
@@ -54,6 +58,7 @@ export const conditionKind = (condition) => {
 export const opsFor = (kind, valueType) => {
   if (kind === 'metric' || kind === 'derived') return [...ORDERED, 'set', 'not_set'];
   if (kind === 'child_count') return ORDERED;
+  if (kind === 'image_status') return ['eq', 'ne', 'in'];
   const ordered = ['number', 'date'].includes(valueType);
   const base = valueType === 'boolean'
     ? ['eq', 'ne']
@@ -87,11 +92,11 @@ export const readObjectState = (searchParams) => {
 
 /**
  * Search params that hold `state`, keeping unrelated params of `current`.
- * An empty filter writes no `q`, so the plain object view has a plain URL.
+ * An empty filter writes no `q`, so the plain data manager has a plain URL.
  */
 export const writeObjectState = (current, state) => {
   const next = new URLSearchParams(current);
-  next.set('view', 'objects');
+  next.delete('view'); // from before images and objects shared one view
   const q = {};
   if (state.label_ids?.length) q.label_ids = state.label_ids;
   if (state.where?.length) q.where = state.where;
@@ -104,6 +109,12 @@ export const writeObjectState = (current, state) => {
   else next.delete('page');
   return next;
 };
+
+/** True when the query narrows anything at all (any label, condition or switch). */
+export const hasFilters = (state) => Boolean(
+  state.label_ids?.length || state.where?.length || state.related?.length
+  || state.exclude_unreviewed || state.exclude_not_fully_annotated
+);
 
 /** The request body of the page endpoint's `query`. */
 export const toObjectQuery = (state, metrics = ['area']) => ({
@@ -135,6 +146,13 @@ export const describeCondition = (condition, context = {}) => {
   const value = condition.op === 'in'
     ? (condition.values || []).map(formatValue).join(', ')
     : formatValue(condition.value);
+
+  if (kind === 'image_status') {
+    const phase = condition.image_status === 'overall' ? 'Overall' : getPhase(condition.image_status)?.label || condition.image_status;
+    const states = (condition.op === 'in' ? condition.values || [] : [condition.value])
+      .map((state) => stateLabel(condition.image_status, state)).join(' or ');
+    return `${phase}: ${condition.op === 'ne' ? 'not ' : ''}${states}`;
+  }
 
   if (kind === 'child_count') {
     const ids = condition.child_count.label_ids || [];

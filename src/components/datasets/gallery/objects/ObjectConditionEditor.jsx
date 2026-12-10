@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { OP_LABELS, VALUELESS_OPS, conditionKind, opsFor } from '../../../../utils/objectQueryState';
+import { PHASES, stateLabel, statesOfPhase } from '../../../../utils/imageStatus';
+
+const STATUS_PHASES = [{ key: 'overall', label: 'Overall' }, ...PHASES];
 
 /**
  * Build or change one object condition: pick what it is about (an attribute, an image
@@ -17,6 +20,7 @@ const subjectKey = (condition) => {
     case 'metric': return `metric:${condition.metric}:${condition.component || 0}`;
     case 'derived': return `derived:${condition.derived}`;
     case 'child_count': return 'child_count';
+    case 'image_status': return `image_status:${condition.image_status}`;
     default: return '';
   }
 };
@@ -52,6 +56,10 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
     if (kind === 'metric') return { kind, key, component: Number(component || 0), valueType: 'number', unit: units[key] };
     if (kind === 'derived') return { kind, key, valueType: 'number', unit: units[key] };
     if (kind === 'child_count') return { kind, valueType: 'number' };
+    if (kind === 'image_status') {
+      return { kind, key, valueType: 'categorical', choices: statesOfPhase(key).map((s) => s.key),
+               choiceLabel: (state) => stateLabel(key, state) };
+    }
     return { kind: null };
   }, [subject, catalog, units]);
 
@@ -70,6 +78,7 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
     }
     if (described.kind === 'derived') condition.derived = described.key;
     if (described.kind === 'child_count') condition.child_count = { label_ids: childLabels };
+    if (described.kind === 'image_status') condition.image_status = described.key;
     if (effectiveOp === 'in') condition.values = values;
     else if (needsValue) {
       if (described.valueType === 'boolean') condition.value = value === true || value === 'true';
@@ -120,6 +129,11 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
               {catalog.derived.map((d) => <option key={d.key} value={`derived:${d.key}`}>{d.name || d.key}</option>)}
             </optgroup>
           )}
+          <optgroup label="Image status">
+            {STATUS_PHASES.map((p) => (
+              <option key={p.key} value={`image_status:${p.key}`}>{p.label}</option>
+            ))}
+          </optgroup>
           <optgroup label="Structure">
             <option value="child_count">Children of a given label (count)</option>
           </optgroup>
@@ -155,7 +169,9 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
               <select className={inputClass} value={value} onChange={(e) => setValue(e.target.value)}
                       aria-label="Value">
                 <option value="">…</option>
-                {described.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+                {described.choices.map((c) => (
+                  <option key={c} value={c}>{described.choiceLabel ? described.choiceLabel(c) : c}</option>
+                ))}
               </select>
             ) : (
               <div className="flex items-center gap-1 flex-1 min-w-0">
@@ -185,7 +201,7 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
                 onChange={() => setValues((current) => (current.includes(choice)
                   ? current.filter((v) => v !== choice) : [...current, choice]))}
               />
-              <span className="truncate text-t1">{choice}</span>
+              <span className="truncate text-t1">{described.choiceLabel ? described.choiceLabel(choice) : choice}</span>
             </label>
           ))}
         </div>

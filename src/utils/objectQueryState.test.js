@@ -22,8 +22,8 @@ describe('object view state in the URL', () => {
       exclude_unreviewed: true,
       page: 2,
     };
-    const params = writeObjectState(new URLSearchParams('foo=bar'), state);
-    expect(params.get('view')).toBe('objects');
+    const params = writeObjectState(new URLSearchParams('foo=bar&view=objects'), state);
+    expect(params.has('view')).toBe(false);
     expect(params.get('foo')).toBe('bar');
     expect(readObjectState(params)).toEqual({ ...state, related: [] });
   });
@@ -86,5 +86,14 @@ describe('conditions', () => {
   it('describes relationships', () => {
     expect(describeRelated({ type: 'attached_to', label_id: 3, negate: true }, { 3: { name: 'Rock' } }))
       .toBe('not attached_to Rock');
+  });
+});
+
+describe('image status conditions', () => {
+  it('read as phase and state', () => {
+    expect(conditionKind({ image_status: 'calibrate', op: 'eq', value: 'finished' })).toBe('image_status');
+    expect(describeCondition({ image_status: 'calibrate', op: 'eq', value: 'finished' })).toBe('Calibrate: Finished');
+    expect(describeCondition({ image_status: 'overall', op: 'ne', value: 'finished' })).toBe('Overall: not Finished');
+    expect(opsFor('image_status')).toEqual(['eq', 'ne', 'in']);
   });
 });

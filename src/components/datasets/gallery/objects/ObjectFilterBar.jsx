@@ -41,14 +41,17 @@ const Pill = ({ children, onEdit, onRemove, title }) => (
 );
 
 /**
- * Which objects the grid shows: label chips with how many objects each would give under
- * the other filters, the conditions as pills (click to change, × to drop), an "Add
- * filter" popover, and the two scope switches.
+ * What the data manager shows: an "Images" chip and one chip per label (with how many
+ * objects each would give under the other filters), the workflow status row, the
+ * conditions as pills (click to change, × to drop), an "Add filter" popover and the
+ * "Reviewed only" switch. No label chosen shows images; a label shows its objects.
  */
 const ObjectFilterBar = ({
   state,
   labels,
   labelCounts = {},
+  imageCount = 0,
+  statusRow = null,
   catalog,
   units = {},
   onChange,
@@ -74,7 +77,6 @@ const ObjectFilterBar = ({
     derivedNames: Object.fromEntries(catalog.derived.map((d) => [d.key, d.name || d.key])),
     units,
   };
-  const total = Object.values(labelCounts).reduce((sum, n) => sum + n, 0);
   const selected = new Set(state.label_ids);
 
   const toggleLabel = (id) => {
@@ -90,7 +92,8 @@ const ObjectFilterBar = ({
     onChange({ where });
   };
 
-  const hasFilters = state.label_ids.length > 0 || state.where.length > 0 || state.related.length > 0;
+  const hasFilters = state.label_ids.length > 0 || state.where.length > 0 || state.related.length > 0
+    || state.exclude_not_fully_annotated;
 
   return (
     <div className="space-y-2">
@@ -98,11 +101,13 @@ const ObjectFilterBar = ({
         <button
           type="button"
           onClick={() => onChange({ label_ids: [] })}
+          aria-pressed={state.label_ids.length === 0}
+          title="Whole images and scans; pick a label to see its objects instead"
           className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
             state.label_ids.length === 0 ? 'bg-acS text-ac border-transparent ring-2 ring-ac' : 'bg-p1 text-t2 border-ln hover:bg-hv'
           }`}
         >
-          All objects <span className="opacity-70">{total}</span>
+          Images <span className="opacity-70">{imageCount}</span>
         </button>
         {ordered.map((label) => {
           const count = labelCounts[String(label.id)] || 0;
@@ -126,6 +131,8 @@ const ObjectFilterBar = ({
           );
         })}
       </div>
+
+      {statusRow}
 
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1 text-xs font-medium text-t3">
@@ -174,16 +181,11 @@ const ObjectFilterBar = ({
                  onChange={(e) => onChange({ exclude_unreviewed: e.target.checked })} />
           Reviewed only
         </label>
-        <label className="inline-flex items-center gap-1.5 text-xs text-t2">
-          <input type="checkbox" checked={state.exclude_not_fully_annotated}
-                 onChange={(e) => onChange({ exclude_not_fully_annotated: e.target.checked })} />
-          Fully annotated images only
-        </label>
 
         <span className="ml-auto inline-flex items-center gap-1">
           {hasFilters && (
             <button type="button"
-                    onClick={() => onChange({ label_ids: [], where: [], related: [] })}
+                    onClick={() => onChange({ label_ids: [], where: [], related: [], exclude_not_fully_annotated: false })}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium text-t2 hover:bg-hv">
               <X className="w-3 h-3" />
               Clear

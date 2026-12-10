@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useCallback, useState } from "react";
 import { Search, Image as ImageIcon, Tag, Trash2, X } from "lucide-react";
+import { itemMatches } from "../../../utils/stackItems";
 import { useLazyImageLoader } from "../../../hooks/useLazyImageLoader";
 import { useImageUpload } from "../../../hooks/useImageUpload";
 import { usePermissions, Permission } from "../../../hooks/usePermissions";
@@ -11,18 +12,7 @@ import UploadModal from "./UploadModal";
 import GalleryHeader from "./GalleryHeader";
 import { useDatasetMetadata } from "../../../hooks/useDatasetMetadata";
 import {
-  getImageStatus,
-  getImageStatusCounts,
-  getPhaseStatus,
-  statesOfPhase,
-} from "../../../utils/imageStatus";
-import { isUntagged, matchesMetadataFilters } from "../../../utils/imageMetadata";
-import {
   useSearchTerm,
-  useFilterStatus,
-  useFilterPhase,
-  useMetadataFilters,
-  useMetadataOnlyUntagged,
   useShowUploadModal,
   useGalleryActions
 } from "../../../stores/selectors";
@@ -34,14 +24,13 @@ import {
  * @param {Function} [onShowQuantifications] - Called with an image to open its
  *   measurements. Optional for the same reason, and gated on the export permission
  *   the per-image page's table needs.
+ * @param {Set<number>|null} [visibleIds] - The image ids the data manager's query
+ *   selects (metadata, workflow status, objects they hold); null shows every image.
+ *   A stack shows when any of its frames is selected.
  */
-const ImageGallery = ({ images, onImageClick, dataset, onDeleteImage, onImagesUpdated, onBulkDelete, onShowQuantifications }) => {
+const ImageGallery = ({ images, onImageClick, dataset, onDeleteImage, onImagesUpdated, onBulkDelete, onShowQuantifications, visibleIds = null }) => {
   // Zustand store selectors - provides persistence across navigation
   const searchTerm = useSearchTerm();
-  const filterStatus = useFilterStatus();
-  const filterPhase = useFilterPhase();
-  const metadataFilters = useMetadataFilters();
-  const metadataOnlyUntagged = useMetadataOnlyUntagged();
   const showUploadModal = useShowUploadModal();
   const galleryActions = useGalleryActions();
   const { can } = usePermissions(dataset);
@@ -58,47 +47,26 @@ const ImageGallery = ({ images, onImageClick, dataset, onDeleteImage, onImagesUp
   const [showImportModal, setShowImportModal] = useState(false);
   const [showKeysModal, setShowKeysModal] = useState(false);
 
-  // Count images per phase and state (across all images, so the chips are accurate)
-  const statusCounts = useMemo(() => getImageStatusCounts(images), [images]);
-
   // The metadata vocabulary, fetched rather than derived: a key's declared type
   // decides which filter control it gets, and that cannot be recovered from its
   // values. Refetches whenever the image list is replaced, which is what an edit
   // or an import triggers.
   const {
     facets: metadataFacets,
-    typesByKey,
-    untaggedCount,
     refresh: refreshMetadata,
   } = useDatasetMetadata(dataset?.id, images);
 
-  // Filter images based on search, workflow status and metadata subgroup
+  // The data manager's query picks the images (visibleIds); the name search narrows
+  // them further, here, as it needs no server.
   const filteredImages = useMemo(() => {
+    const term = searchTerm.toLowerCase();
     return images.filter((image) => {
       const matchesSearch =
-        image.file_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        image.name?.toLowerCase().includes(searchTerm.toLowerCase());
-
-      // "all" (or any state the selected phase cannot be in) shows everything;
-      // otherwise match the image on the selected axis — one phase, or the
-      // combined status.
-      const state =
-        filterPhase === "overall"
-          ? getImageStatus(image).key
-          : getPhaseStatus(image, filterPhase).key;
-      const matchesFilter =
-        filterStatus === "all" ||
-        !statesOfPhase(filterPhase).some((s) => s.key === filterStatus) ||
-        state === filterStatus;
-
-      const matchesMetadata = metadataOnlyUntagged
-        ? isUntagged(image)
-        : matchesMetadataFilters(image, metadataFilters, typesByKey);
-
-      return matchesSearch && matchesFilter && matchesMetadata;
+        image.file_name?.toLowerCase().includes(term) ||
+        image.name?.toLowerCase().includes(term);
+      return matchesSearch && itemMatches(image, visibleIds);
     });
-  }, [images, searchTerm, filterStatus, filterPhase, metadataFilters,
-      metadataOnlyUntagged, typesByKey]);
+  }, [images, searchTerm, visibleIds]);
 
   // Extract image IDs for lazy loading
   const imageIds = useMemo(
@@ -109,10 +77,10 @@ const ImageGallery = ({ images, onImageClick, dataset, onDeleteImage, onImagesUp
   // Lazy load images
   const { loadedImages, imageThumbnails, resetLoadedImages } = useLazyImageLoader(imageIds);
 
-  // Reset loaded images when either half of the filter changes
+  // Reset loaded images when the query picks other images
   useEffect(() => {
     resetLoadedImages();
-  }, [filterStatus, filterPhase, resetLoadedImages]);
+  }, [visibleIds, resetLoadedImages]);
 
   // Image upload hook
   const {
@@ -141,21 +109,6 @@ const ImageGallery = ({ images, onImageClick, dataset, onDeleteImage, onImagesUp
   const handleSearchChange = useCallback((term) => {
     galleryActions.setSearchTerm(term);
   }, [galleryActions]);
-
-  const handleFilterChange = useCallback((newFilter) => {
-    galleryActions.setFilterStatus(newFilter);
-    resetLoadedImages();
-  }, [galleryActions, resetLoadedImages]);
-
-  const handlePhaseChange = useCallback((newPhase) => {
-    galleryActions.setFilterPhase(newPhase);
-    // Not every state exists on every phase: leaving "Not reviewable yet" selected
-    // while switching to Calibrate would show an empty grid with no chip lit up.
-    if (!statesOfPhase(newPhase).some((s) => s.key === filterStatus)) {
-      galleryActions.setFilterStatus('all');
-    }
-    resetLoadedImages();
-  }, [galleryActions, resetLoadedImages, filterStatus]);
 
   const toggleSelected = useCallback((imageId) => {
     setSelectedIds((current) => {
@@ -201,24 +154,10 @@ const ImageGallery = ({ images, onImageClick, dataset, onDeleteImage, onImagesUp
     <div className="h-full flex flex-col bg-p1">
       <GalleryHeader
         imageCount={filteredImages.length}
-        totalCount={images.length}
-        statusCounts={statusCounts}
         searchTerm={searchTerm}
-        filterStatus={filterStatus}
-        filterPhase={filterPhase}
         onSearchChange={handleSearchChange}
-        onFilterChange={handleFilterChange}
-        onPhaseChange={handlePhaseChange}
         onAddImagesClick={() => galleryActions.setShowUploadModal(true)}
         onImportMetadataClick={canEditMetadata ? () => setShowImportModal(true) : undefined}
-        metadataFacets={metadataFacets}
-        metadataFilters={metadataFilters}
-        metadataOnlyUntagged={metadataOnlyUntagged}
-        untaggedCount={untaggedCount}
-        onToggleMetadataValue={galleryActions.toggleMetadataFilterValue}
-        onSetMetadataCondition={galleryActions.setMetadataCondition}
-        onToggleUntagged={galleryActions.setMetadataOnlyUntagged}
-        onClearMetadataFilters={galleryActions.clearMetadataFilters}
         onManageMetadataKeys={canEditMetadata ? () => setShowKeysModal(true) : undefined}
       />
 
