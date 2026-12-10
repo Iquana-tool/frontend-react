@@ -72,4 +72,22 @@ describe('LlmUsageSummary', () => {
 
     expect(await screen.findByText(/Forbidden/)).toBeInTheDocument();
   });
+  test('a failed load for another period never shows the previous totals', async () => {
+    const load = vi.fn()
+      .mockResolvedValueOnce(usage())
+      .mockRejectedValueOnce(new Error('API Error: Bad Gateway'));
+    render(<LlmUsageSummary load={load} />);
+    expect(await screen.findByText('$0.42')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '7 days' }));
+
+    expect(await screen.findByText(/Bad Gateway/)).toBeInTheDocument();
+    expect(screen.queryByText('$0.42')).toBeNull();
+    expect(screen.queryByText('Label space: draft')).toBeNull();
+  });
+
+  test('always says the numbers are estimates', async () => {
+    render(<LlmUsageSummary load={vi.fn().mockResolvedValue(usage())} />);
+    expect(await screen.findByText(/please always check your API provider/)).toBeInTheDocument();
+  });
 });
