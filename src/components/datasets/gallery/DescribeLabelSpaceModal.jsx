@@ -140,13 +140,13 @@ const DescribeLabelSpaceModal = ({ isOpen, onClose, dataset, onLabelsUpdated }) 
     setRefineText("");
     let cancelled = false;
     api
-      .getLabelSpaceConfig()
+      .getLabelSpaceConfig(dataset?.id)
       .then((cfg) => !cancelled && setConfig(cfg))
       .catch(() => !cancelled && setConfig({ enabled: false }));
     return () => {
       cancelled = true;
     };
-  }, [isOpen]);
+  }, [isOpen, dataset?.id]);
 
   // Duplicate / empty-name detection across the whole draft.
   const { duplicates, hasEmpty } = useMemo(() => {
@@ -177,7 +177,7 @@ const DescribeLabelSpaceModal = ({ isOpen, onClose, dataset, onLabelsUpdated }) 
     setGenerating(true);
     setError(null);
     try {
-      const result = await api.generateLabelSpace(draftText);
+      const result = await api.generateLabelSpace(draftText, { datasetId: dataset?.id });
       setDraftLabels(result?.draft?.labels || []);
       setStage("review");
     } catch (err) {
@@ -195,7 +195,7 @@ const DescribeLabelSpaceModal = ({ isOpen, onClose, dataset, onLabelsUpdated }) 
       const result = await api.refineLabelSpace(
         { labels: draftLabels },
         refineText,
-        { description: draftText }
+        { description: draftText, datasetId: dataset?.id }
       );
       setDraftLabels(result?.draft?.labels || []);
       setRefineText("");
@@ -290,9 +290,8 @@ const DescribeLabelSpaceModal = ({ isOpen, onClose, dataset, onLabelsUpdated }) 
                   <div className="mb-4 flex items-start gap-2 p-3 bg-warnBg border border-warnLn rounded-lg">
                     <Wand2 className="w-4 h-4 text-warn mt-0.5 shrink-0" />
                     <p className="text-xs text-warn leading-relaxed">
-                      Automatic label-space generation isn't enabled on this server. Ask an
-                      administrator to configure an LLM key, or build your hierarchy manually with the
-                      controls behind this dialog.
+                      {config.reason || "Automatic label-space generation isn't enabled on this server."}{" "}
+                      Build your hierarchy manually with the controls behind this dialog.
                     </p>
                   </div>
                 )}
