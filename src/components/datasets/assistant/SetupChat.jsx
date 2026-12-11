@@ -71,6 +71,13 @@ const Bubble = ({ message }) => {
   );
 };
 
+const RetryButton = ({ onClick }) => (
+  <button type="button" onClick={onClick}
+    className="mt-2 px-3 py-1.5 rounded-lg border border-ln bg-p1 text-sm text-t2 hover:bg-hv">
+    Try again
+  </button>
+);
+
 /**
  * The setup chat on a dataset: checklist, conversation and live proposal side by side,
  * filling the height of the page.
@@ -88,6 +95,7 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState(null);
   const [stackExtensions, setStackExtensions] = useState(DEFAULT_STACK_EXTENSIONS);
+  const [greetingFailed, setGreetingFailed] = useState(false);
   const started = useRef(false);
   const bottom = useRef(null);
 
@@ -112,13 +120,18 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
   const reload = useCallback(() => run(() => getSetupAssistant(datasetId)), [run, datasetId]);
   useEffect(() => { reload(); }, [reload]);
 
-  // The first visit: let the assistant open the conversation.
+  // The first visit: let the assistant open the conversation. If that fails the chat stops
+  // waiting for it and offers to try again (or the user can simply write first).
+  const greet = useCallback(() => {
+    setGreetingFailed(false);
+    run(() => sendSetupMessage(datasetId), () => setGreetingFailed(true));
+  }, [run, datasetId]);
   useEffect(() => {
     if (state && state.enabled && state.messages.length === 0 && !started.current) {
       started.current = true;
-      run(() => sendSetupMessage(datasetId));
+      greet();
     }
-  }, [state, run, datasetId]);
+  }, [state, greet]);
 
   useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: 'smooth' }); }, [state?.messages?.length, busy]);
 
@@ -169,8 +182,16 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
 
   // Until the first answer is there, say what is happening: loading the chat and the
   // assistant's opening message both take a few seconds, and an empty chat looks broken.
-  if (!state) return <Thinking text={OPENING_TEXT} standalone />;
-  const opening = state.enabled && state.messages.length === 0;
+  if (!state) {
+    if (busy || !error) return <Thinking text={OPENING_TEXT} standalone />;
+    return (
+      <div className="max-w-3xl mx-auto pt-6" role="alert">
+        <p className="text-sm text-err">{error}</p>
+        <RetryButton onClick={reload} />
+      </div>
+    );
+  }
+  const opening = state.enabled && state.messages.length === 0 && !greetingFailed;
   const last = [...state.messages].reverse().find((message) => message.role === 'assistant');
 
   return (
@@ -217,7 +238,12 @@ const SetupChat = ({ datasetId, manualLinks = false }) => {
               ))}
             </div>
           )}
-          {error && <p className="px-4 pb-2 text-sm text-err">{error}</p>}
+          {error && (
+            <div className="px-4 pb-2 flex flex-wrap items-center gap-3">
+              <p className="text-sm text-err">{error}</p>
+              {greetingFailed && !busy && state.messages.length === 0 && <RetryButton onClick={greet} />}
+            </div>
+          )}
           <ModelLine model={state.model} keySource={state.key_source} />
           {files.length > 0 && (
             <ul className="px-4 pb-2 flex flex-wrap gap-2" aria-label="Attached files">

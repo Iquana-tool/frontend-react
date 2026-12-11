@@ -57,6 +57,32 @@ describe('SetupChat', () => {
     expect(screen.getByRole('button', { name: 'They are corals' })).toBeInTheDocument();
   });
 
+  test('a failed load shows the error and can be tried again, instead of spinning', async () => {
+    assistantApi.getSetupAssistant.mockRejectedValueOnce(new Error('Server unreachable'));
+    assistantApi.getSetupAssistant.mockResolvedValueOnce(state({ messages: [greeting] }));
+    renderChat();
+
+    expect(await screen.findByText('Server unreachable')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/I think these are coral fragments/)).toBeInTheDocument();
+  });
+
+  test('a failed greeting stops the spinner and can be tried again', async () => {
+    assistantApi.getSetupAssistant.mockResolvedValue(state());
+    assistantApi.sendSetupMessage.mockRejectedValueOnce(new Error('The LLM provider refused the key'));
+    assistantApi.sendSetupMessage.mockResolvedValueOnce(state({ messages: [greeting] }));
+    renderChat();
+
+    expect(await screen.findByText('The LLM provider refused the key')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/I think these are coral fragments/)).toBeInTheDocument();
+    expect(assistantApi.sendSetupMessage).toHaveBeenCalledTimes(2);
+  });
+
   test('a suggestion is sent as the user\'s message', async () => {
     assistantApi.getSetupAssistant.mockResolvedValue(state({ messages: [greeting] }));
     assistantApi.sendSetupMessage.mockResolvedValue(state({ messages: [greeting] }));
