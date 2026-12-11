@@ -185,7 +185,7 @@ const SendBackDialog = ({ count, unit, onSend, onClose }) => {
 
 const SelectionBar = ({
   dataset, kind, items, totalMatching = null, onSelectAll, onClear, onChanged,
-  onEditMetadata, onDeleteImages,
+  onEditMetadata, onDeleteImages, link = null,
 }) => {
   const navigate = useNavigate();
   const reviewSession = useReviewSession();
@@ -219,6 +219,15 @@ const SelectionBar = ({
       setBusy(false);
     }
   };
+
+  // "Link to object" from the annotator: group the picked objects with the object the
+  // link started from, then go back to it.
+  const linkPicked = guarded(async () => {
+    const ids = [link.from, ...items.map((i) => i.id).filter((id) => id !== link.from)];
+    const result = await groupObjects(dataset.id, ids, link.type, { extend: true });
+    addToast({ message: `Linked #${link.from} with ${ids.length - 1} object${ids.length === 2 ? '' : 's'} as "${result.group.type}".` });
+    navigate(link.image ? `/dataset/${dataset.id}/annotate/${link.image}?object=${link.from}` : `/dataset/${dataset.id}/datamanagement/images`);
+  });
 
   const annotate = () => navigate(`/dataset/${dataset.id}/annotate/${imageIds[0]}`, { state: { queueImageIds: imageIds } });
 
@@ -297,6 +306,12 @@ const SelectionBar = ({
       </button>
       <span className="mx-1 h-4 w-px bg-ln" aria-hidden />
 
+      {objects && link && (
+        <button type="button" className={`${button} bg-ac text-onAccent`} onClick={linkPicked} disabled={busy}
+                title={`Group these with object #${link.from} as "${link.type}" and go back to it`}>
+          <Link2 className="w-3.5 h-3.5" /> Link to #{link.from}
+        </button>
+      )}
       <button type="button" className={plain} onClick={annotate} title="Open these images one after another in Annotate">
         <PenLine className="w-3.5 h-3.5" /> Annotate
       </button>

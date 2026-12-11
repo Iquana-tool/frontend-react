@@ -176,12 +176,15 @@ export const sendBackObjects = (datasetId, contourIds, reason, note = null) =>
 /** Remove the objects (a reviewer's reject). @returns {Promise<{deleted_ids:number[], skipped:number[]}>} */
 export const deleteObjects = (datasetId, contourIds) => postBatch(datasetId, "delete", { contour_ids: contourIds });
 
-/** Put objects (on any images) into one undirected group of a relationship type. */
-export const groupObjects = async (datasetId, contourIds, typeName) =>
+/**
+ * Put objects (on any images) into one undirected group of a relationship type. With
+ * `extend` the first object starts a link: it grows the group of that type it is in.
+ */
+export const groupObjects = async (datasetId, contourIds, typeName, { extend = false } = {}) =>
   handleApiError(await fetch(`${API_BASE_URL}/scene-graph/dataset/${datasetId}/groups`, {
     method: "POST",
     headers: getAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ contour_ids: contourIds, type_name: typeName }),
+    body: JSON.stringify({ contour_ids: contourIds, type_name: typeName, extend }),
   }));
 
 /** Take objects out of their relationships (of one type, if given). */

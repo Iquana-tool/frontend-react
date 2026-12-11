@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Info,
+  Link2,
   Pin,
   Search,
   Trash2,
@@ -16,8 +17,10 @@ import {
   useHoveredRelationshipId,
   useObjectsList,
   useRelationshipTypes,
+  useSceneGraphGroups,
   useSceneGraphRelationships,
   useSelectedObjects,
+  useSetLinkFrom,
   useSetArmedRelationshipName,
   useSetHoveredRelationshipId,
 } from '../../../stores/selectors/annotationSelectors';
@@ -26,6 +29,7 @@ import { Permission } from '../../../utils/permissions';
 import { useDataset } from '../../../contexts/DatasetContext';
 import useSceneGraphActions from '../../../hooks/useSceneGraphActions';
 import { getContourId } from '../../../utils/objectUtils';
+import RelationshipGroups from './RelationshipGroups';
 import {
   PART_OF,
   endName,
@@ -91,6 +95,8 @@ const RelationshipsTab = () => {
   const { currentDataset } = useDataset();
   const { can } = usePermissions(currentDataset);
   const canEdit = can(Permission.ANNOTATION_EDIT_OWN);
+  const hyperedges = useSceneGraphGroups();
+  const setLinkFrom = useSetLinkFrom();
 
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState({});
@@ -161,7 +167,21 @@ const RelationshipsTab = () => {
           </button>
         )}
 
-        {groups.length === 0 ? (
+        {soleSelected && canEdit && (
+          <button
+            type="button"
+            onClick={() => setLinkFrom(Number(getContourId(soleSelected)))}
+            title="Relate this object to another one, on this image or any other"
+            className="self-start h-[22px] flex items-center gap-[5px] px-[7px] rounded-6 border border-ln text-meta font-semibold text-t2 hover:bg-hv"
+          >
+            <Link2 size={11} /> Link to object…
+          </button>
+        )}
+
+        <RelationshipGroups index={index} focusContourId={focusContourId} canEdit={canEdit}
+                            datasetId={currentDataset?.id} />
+
+        {groups.length === 0 && hyperedges.length > 0 ? null : groups.length === 0 ? (
           <div className="py-[22px] px-[12px] text-center rounded-9 border border-ln2 bg-well">
             <p className="text-row font-semibold text-t2">
               {filtering ? 'No relationships match' : 'No relationships yet'}

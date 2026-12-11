@@ -5,6 +5,7 @@ import {
   useOpenSceneGraphPopover,
   useSceneGraphDefinitions,
   useSceneGraphObjects,
+  useSceneGraphGroups,
   useSceneGraphRelationships,
   useSelectedObjects,
   useSetRightTab,
@@ -88,6 +89,7 @@ const AttributesSection = () => {
   const definitions = useSceneGraphDefinitions();
   const graphObjects = useSceneGraphObjects();
   const relationships = useSceneGraphRelationships();
+  const groups = useSceneGraphGroups();
   const setRightTab = useSetRightTab();
   const openPopover = useOpenSceneGraphPopover();
   const actions = useSceneGraphActions();
@@ -122,8 +124,12 @@ const AttributesSection = () => {
   }, [object, graph, definitions]);
 
   const relationCount = useMemo(
-    () => (contourId != null ? edgesOfContour(namedEdges(relationships), contourId).length : 0),
-    [relationships, contourId]
+    // Edges and the groups (across images) the object is in.
+    () => (contourId != null
+      ? edgesOfContour(namedEdges(relationships), contourId).length
+        + groups.filter((g) => (g.members || []).some((m) => m.contour_id === Number(contourId))).length
+      : 0),
+    [relationships, groups, contourId]
   );
 
   if (selectedIds.length !== 1) {

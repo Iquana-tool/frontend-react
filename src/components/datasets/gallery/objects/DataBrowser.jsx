@@ -46,6 +46,17 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
   const catalog = useObjectQueryCatalog(dataset?.id);
   const { can } = usePermissions(dataset);
   const showObjects = state.label_ids.length > 0;
+  // "Link to object", picked here: the object the link starts from and where to go back.
+  const link = searchParams.get('link') ? {
+    from: Number(searchParams.get('link')),
+    type: searchParams.get('link_type') || 'same_as',
+    image: searchParams.get('link_image') || null,
+  } : null;
+  const cancelLink = () => {
+    const params = new URLSearchParams(searchParams);
+    ['link', 'link_type', 'link_image'].forEach((key) => params.delete(key));
+    setSearchParams(params);
+  };
   const sort = useMemo(() => readSort(searchParams), [searchParams]);
   const sortKey = JSON.stringify(sort);
   // Selected objects, across pages: id -> {id, image_id, mask_id, label_id}.
@@ -222,6 +233,15 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
   return (
     <div className="h-full flex flex-col">
       <div className="px-3 sm:px-4 py-3 border-b border-ln space-y-2.5">
+        {link && (
+          <div role="status" className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg bg-acS text-ac text-xs">
+            <span>
+              Linking object <strong>#{link.from}</strong> as <span className="font-mono">{link.type}</span>:
+              pick a label, select the objects to link it with, then press <strong>Link to #{link.from}</strong>.
+            </span>
+            <button type="button" onClick={cancelLink} className="ml-auto font-medium hover:underline">Cancel</button>
+          </div>
+        )}
         <ObjectQueryAssistant
           dataset={dataset}
           currentQuery={toObjectQuery(state)}
@@ -274,6 +294,7 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
             onSelectAll={selectAllMatching}
             onClear={() => setSelected(new Map())}
             onChanged={() => setReloadKey((k) => k + 1)}
+            link={link}
           />
         )}
         <div className="flex-1 overflow-y-auto p-3 sm:p-4">

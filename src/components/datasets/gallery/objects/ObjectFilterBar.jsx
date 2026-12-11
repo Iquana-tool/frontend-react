@@ -57,7 +57,8 @@ const ObjectFilterBar = ({
   onChange,
   onDownload,
 }) => {
-  const [editing, setEditing] = useState(null); // null | 'new' | index into state.where
+  // null | 'new' | index into state.where | 'r<index>' into state.related
+  const [editing, setEditing] = useState(null);
   const popoverRef = useRef(null);
 
   useEffect(() => {
@@ -84,13 +85,26 @@ const ObjectFilterBar = ({
     onChange({ label_ids: next });
   };
 
+  const relatedIndex = typeof editing === 'string' && editing.startsWith('r') ? Number(editing.slice(1)) : null;
   const saveCondition = (condition) => {
-    const where = editing === 'new'
-      ? [...state.where, condition]
-      : state.where.map((c, i) => (i === editing ? condition : c));
     setEditing(null);
-    onChange({ where });
+    if (condition.related) {
+      const related = relatedIndex != null
+        ? state.related.map((r, i) => (i === relatedIndex ? condition.related : r))
+        : [...state.related, condition.related];
+      // An attribute pill edited into a relationship moves lists.
+      const where = typeof editing === 'number' ? state.where.filter((_, i) => i !== editing) : state.where;
+      onChange({ related, where });
+      return;
+    }
+    const where = typeof editing === 'number'
+      ? state.where.map((c, i) => (i === editing ? condition : c))
+      : [...state.where, condition];
+    const related = relatedIndex != null ? state.related.filter((_, i) => i !== relatedIndex) : state.related;
+    onChange({ where, related });
   };
+  const editingInitial = editing === 'new' || editing === null ? null
+    : relatedIndex != null ? { related: state.related[relatedIndex] } : state.where[editing];
 
   const hasFilters = state.label_ids.length > 0 || state.where.length > 0 || state.related.length > 0
     || state.exclude_not_fully_annotated;
@@ -146,7 +160,7 @@ const ObjectFilterBar = ({
           </Pill>
         ))}
         {state.related.map((related, index) => (
-          <Pill key={`r${index}`} title="A relationship"
+          <Pill key={`r${index}`} title="A relationship" onEdit={() => setEditing(`r${index}`)}
                 onRemove={() => onChange({ related: state.related.filter((_, i) => i !== index) })}>
             {describeRelated(related, labelsById)}
           </Pill>
@@ -167,7 +181,7 @@ const ObjectFilterBar = ({
                 catalog={catalog}
                 labels={ordered}
                 units={units}
-                initial={editing === 'new' ? null : state.where[editing]}
+                initial={editingInitial}
                 onSave={saveCondition}
                 onCancel={() => setEditing(null)}
               />

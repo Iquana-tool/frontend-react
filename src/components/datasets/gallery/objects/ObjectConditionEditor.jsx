@@ -34,7 +34,12 @@ const inputClass =
   'w-full px-2 py-1 text-xs border border-ln2 rounded-md bg-p1 text-t1 focus:ring-2 focus:ring-ac focus:border-transparent';
 
 const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSave, onCancel }) => {
-  const [subject, setSubject] = useState(subjectKey(initial));
+  // A relationship condition (`initial.related`) is edited here too, though it lives in
+  // the query's `related` list rather than in `where`.
+  const [subject, setSubject] = useState(initial?.related ? `related:${initial.related.type}` : subjectKey(initial));
+  const [negate, setNegate] = useState(Boolean(initial?.related?.negate));
+  const [direction, setDirection] = useState(initial?.related?.direction || 'any');
+  const [otherLabel, setOtherLabel] = useState(initial?.related?.label_id ?? '');
   const [op, setOp] = useState(initial?.op || 'eq');
   const [value, setValue] = useState(initial?.value ?? '');
   const [values, setValues] = useState(initial?.values || []);
@@ -56,6 +61,10 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
     if (kind === 'metric') return { kind, key, component: Number(component || 0), valueType: 'number', unit: units[key] };
     if (kind === 'derived') return { kind, key, valueType: 'number', unit: units[key] };
     if (kind === 'child_count') return { kind, valueType: 'number' };
+    if (kind === 'related') {
+      const type = (catalog.relationshipTypes || []).find((t) => t.name === key);
+      return { kind, key, symmetric: Boolean(type?.symmetric) };
+    }
     if (kind === 'image_status') {
       return { kind, key, valueType: 'categorical', choices: statesOfPhase(key).map((s) => s.key),
                choiceLabel: (state) => stateLabel(key, state) };
@@ -68,7 +77,17 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
   const needsValue = effectiveOp && !VALUELESS_OPS.has(effectiveOp);
   const numeric = ['number'].includes(described.valueType);
 
+  const buildRelated = () => ({
+    related: {
+      type: described.key,
+      direction: described.symmetric ? 'any' : direction,
+      label_id: otherLabel === '' ? null : Number(otherLabel),
+      negate,
+    },
+  });
+
   const build = () => {
+    if (described.kind === 'related') return buildRelated();
     const condition = { op: effectiveOp };
     if (described.kind === 'attribute') condition.attribute = described.key;
     if (described.kind === 'metadata') condition.metadata = described.key;
@@ -88,12 +107,12 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
     return condition;
   };
 
-  const valid = described.kind && effectiveOp && (
+  const valid = described.kind === 'related' || (described.kind && effectiveOp && (
     !needsValue
     || (effectiveOp === 'in' ? values.length > 0
       : numeric ? value !== '' && Number.isFinite(Number(value))
         : value !== '' && value != null)
-  );
+  ));
 
   const multiComponent = catalog.metrics.filter((m) => (m.value_dim || 1) > 1);
 
@@ -134,6 +153,13 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
               <option key={p.key} value={`image_status:${p.key}`}>{p.label}</option>
             ))}
           </optgroup>
+          {(catalog.relationshipTypes || []).length > 0 && (
+            <optgroup label="Relationships">
+              {catalog.relationshipTypes.map((t) => (
+                <option key={t.id} value={`related:${t.name}`}>{t.name}</option>
+              ))}
+            </optgroup>
+          )}
           <optgroup label="Structure">
             <option value="child_count">Children of a given label (count)</option>
           </optgroup>
@@ -151,7 +177,35 @@ const ObjectConditionEditor = ({ catalog, labels = [], initial, units = {}, onSa
         </label>
       )}
 
-      {described.kind && (
+      {described.kind === 'related' && (
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <select className={`${fieldClass} w-24 shrink-0`} value={negate ? 'no' : 'has'} aria-label="Has or has not"
+                    onChange={(e) => setNegate(e.target.value === 'no')}>
+              <option value="has">has</option>
+              <option value="no">has no</option>
+            </select>
+            {!described.symmetric && (
+              <select className={inputClass} value={direction} onChange={(e) => setDirection(e.target.value)}
+                      aria-label="Direction">
+                <option value="any">in either direction or a group</option>
+                <option value="out">from this object</option>
+                <option value="in">to this object</option>
+              </select>
+            )}
+          </div>
+          <label className="block text-t2">
+            with an object labelled
+            <select className={inputClass} value={otherLabel} onChange={(e) => setOtherLabel(e.target.value)}
+                    aria-label="Other end labelled">
+              <option value="">any label</option>
+              {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {described.kind && described.kind !== 'related' && (
         <div className="flex gap-2">
           <select className={`${fieldClass} w-24 shrink-0`} value={effectiveOp} onChange={(e) => setOp(e.target.value)}
                   aria-label="Operator">
