@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import ImageGallery from "./ImageGallery";
+import DataBrowser from "./objects/DataBrowser";
 import { usePermissions, Permission } from "../../../hooks/usePermissions";
 import * as api from "../../../api";
 import { itemType } from "../../ui/ItemTypeBadge";
@@ -98,16 +98,18 @@ const DataManagementView = ({ images, dataset, onBack, onImageClick, onImagesUpd
         </div>
       </div>
 
-      {/* Image Gallery */}
+      {/* Images and objects under one filter: no label shows images, a label its objects. */}
       <div className="flex-1 overflow-hidden">
-        <ImageGallery 
-          images={images}
-          onImageClick={handleImageClick}
+        <DataBrowser
           dataset={dataset}
-          onDeleteImage={handleDeleteSingle}
-          onImagesUpdated={onImagesUpdated}
-          onBulkDelete={canDelete ? setPendingDelete : undefined}
-          onShowQuantifications={onShowQuantifications}
+          images={images}
+          galleryProps={{
+            onImageClick: handleImageClick,
+            onDeleteImage: handleDeleteSingle,
+            onImagesUpdated,
+            onBulkDelete: canDelete ? setPendingDelete : undefined,
+            onShowQuantifications,
+          }}
         />
       </div>
 

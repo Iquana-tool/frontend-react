@@ -22,6 +22,8 @@ export const createSceneGraphSlice = (set) => ({
     state.sceneGraph.imageId = imageId;
     state.sceneGraph.objects = objects;
     state.sceneGraph.relationships = graph?.relationships || [];
+    // Undirected groups touching this image; their other members may be on other images.
+    state.sceneGraph.groups = graph?.groups || [];
     state.sceneGraph.loading = false;
     state.sceneGraph.error = null;
   }),
@@ -40,6 +42,7 @@ export const createSceneGraphSlice = (set) => ({
     state.sceneGraph.imageId = null;
     state.sceneGraph.objects = {};
     state.sceneGraph.relationships = [];
+    state.sceneGraph.groups = [];
     state.sceneGraph.hoveredRelationshipId = null;
     state.sceneGraph.popover = null;
   }),
@@ -47,6 +50,11 @@ export const createSceneGraphSlice = (set) => ({
   /** Something changed on the server: re-read the graph (and the undo status). */
   bumpSceneGraph: () => set((state) => {
     state.sceneGraph.version += 1;
+  }),
+
+  /** "Link to object": the contour a link starts from (opens the form in the Relationships tab). */
+  setLinkFrom: (contourId) => set((state) => {
+    state.sceneGraph.linkFrom = contourId ?? null;
   }),
 
   setArmedRelationshipName: (name) => set((state) => {

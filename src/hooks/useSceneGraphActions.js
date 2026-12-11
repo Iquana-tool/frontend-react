@@ -1,3 +1,4 @@
+import { groupObjects, removeFromRelationships } from '../api/objectQuery';
 import { useCallback, useMemo } from 'react';
 import useAnnotationStore from '../stores/useAnnotationStore';
 import { useDataset } from '../contexts/DatasetContext';
@@ -68,6 +69,15 @@ export default function useSceneGraphActions() {
       await sceneGraphApi.deleteRelationships(id, [edge.id]);
       return sceneGraphApi.addRelationships(id, edge.object_id, [edge.subject_id], edge.type);
     }, { relationship: relationshipName(edge.type), count: 1 }),
+
+    /** Put objects (on any images) into one undirected group of a relationship name. */
+    groupObjects: (contourIds, name, options) => run('relationship.group', (id) =>
+      groupObjects(id, contourIds, name, options),
+    { relationship: relationshipName(name), count: contourIds?.length ?? 0 }),
+    /** Take objects out of their groups and edges of one name (all names when none). */
+    leaveRelationships: (contourIds, name = null) => run('relationship.leave', (id) =>
+      removeFromRelationships(id, contourIds, name),
+    { relationship: relationshipName(name), count: contourIds?.length ?? 0 }),
 
     /** `value: null` = "looked at, cannot tell". */
     setAttributeValue: (attributeId, contourIds, value) => run('attribute.set', (id) =>

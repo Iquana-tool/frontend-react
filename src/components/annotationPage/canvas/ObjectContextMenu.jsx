@@ -21,6 +21,8 @@ import {
   useCurrentMaskId,
   useArmedRelationshipName,
   useOpenSceneGraphPopover,
+  useSetLinkFrom,
+  useSetRightTab,
 } from '../../../stores/selectors/annotationSelectors';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { Permission } from '../../../utils/permissions';
@@ -482,6 +484,17 @@ const ObjectContextMenu = () => {
     }
   };
 
+  const setLinkFrom = useSetLinkFrom();
+  const setRightTab = useSetRightTab();
+  /** "Link to object…": the link form in the Relationships tab, for this object. */
+  const linkToObject = () => {
+    const target = orderedTargets[0];
+    hideContextMenu();
+    if (!target) return;
+    setLinkFrom(Number(getContourId(target)));
+    setRightTab('relationships');
+  };
+
   /** Open the relate/describe popover where the menu is, for the selection in order. */
   const openPopover = (kind) => {
     openSceneGraphPopover({
@@ -684,6 +697,14 @@ const ObjectContextMenu = () => {
               label="Add relationship…"
               icon={<RelationIcon size={14} />}
               trailing={isMultiSelect ? <Kbd>R</Kbd> : null}
+            />
+          )}
+          {canRelate && !isMultiSelect && (
+            <ContextMenuItem
+              onClick={linkToObject}
+              title="Relate this object to another one, on this image or any other, by its id or picked in the data manager"
+              label="Link to object…"
+              icon={<RelationIcon size={14} />}
             />
           )}
           {canDescribe && (
