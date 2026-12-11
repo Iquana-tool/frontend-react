@@ -28,8 +28,15 @@ import DatasetNav from './DatasetNav';
  * bring their own layout (Review, Correct, Manage Access). The annotation canvas
  * is deliberately not one of them: it owns the whole viewport and has its own
  * chrome, and a second bar over it would take space from the image.
+ *
+ * Without a dataset (creating one) it shows `title` in place of the dataset's name and
+ * menus, so the bar stays the same from the dataset list into a new dataset.
+ *
+ * @param {Object} props
+ * @param {Object} [props.dataset]
+ * @param {string} [props.title] - Shown when there is no dataset, e.g. "New dataset".
  */
-const DatasetGalleryHeader = ({ dataset }) => {
+const DatasetGalleryHeader = ({ dataset, title }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, user } = useAuth();
@@ -53,6 +60,9 @@ const DatasetGalleryHeader = ({ dataset }) => {
 
           <div className="h-6 w-px bg-ln"></div>
 
+          {!dataset && title && <span className="text-lg px-2.5 py-1 font-medium text-t2">{title}</span>}
+
+          {dataset && (<>
           {/* The dataset's name is its overview link — the one page the sections
               below all hang off. It carries the active tint when you are on it,
               so the bar still says where you are. */}
@@ -70,6 +80,7 @@ const DatasetGalleryHeader = ({ dataset }) => {
           <div className="h-6 w-px bg-ln"></div>
 
           <DatasetNav dataset={dataset} datasetId={dataset?.id} />
+          </>)}
         </div>
 
         <div className="flex items-center space-x-4">

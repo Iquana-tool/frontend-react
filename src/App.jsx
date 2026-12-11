@@ -14,6 +14,8 @@ import Login from "./components/auth/Login";
 import InstanceLandingPage from "./pages/InstanceLandingPage";
 import DatasetsPage from "./pages/DatasetsPage";
 import NewDatasetPage from "./pages/NewDatasetPage";
+import AssistedSetupPage from "./pages/AssistedSetupPage";
+import DatasetSetupChooserPage from "./pages/DatasetSetupChooserPage";
 import DatasetGalleryPage from "./pages/DatasetGalleryPage";
 import AnnotationPageV2 from "./pages/AnnotationPageV2";
 import DocumentationPage from "./pages/DocumentationPage";
@@ -72,9 +74,36 @@ function App() {
                 </ProtectedRoute>
               }
             />
-            {/* Dataset creation rail (#40): every setup decision once, up front. */}
+            {/* Dataset setup in a chat with the assistant (#86). */}
+            <Route
+              path="/datasets/new/assistant"
+              element={
+                <ProtectedRoute>
+                  <AssistedSetupPage />
+                </ProtectedRoute>
+              }
+            />
+            {/* The setup assistant on an existing dataset: reachable from its Configuration menu. */}
+            <Route
+              path="/dataset/:datasetId/assistant"
+              element={
+                <ProtectedRoute>
+                  <AssistedSetupPage />
+                </ProtectedRoute>
+              }
+            />
+            {/* Creating a dataset starts with a choice: the chat or the manual rail. */}
             <Route
               path="/datasets/new"
+              element={
+                <ProtectedRoute>
+                  <DatasetSetupChooserPage />
+                </ProtectedRoute>
+              }
+            />
+            {/* Dataset creation rail (#40): every setup decision once, up front. */}
+            <Route
+              path="/datasets/new/manual"
               element={
                 <ProtectedRoute>
                   <NewDatasetPage />

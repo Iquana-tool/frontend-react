@@ -17,7 +17,7 @@ const STATUS = {
   not_supported: { icon: XCircle, text: 'Not supported', className: 'text-err' },
 };
 
-const LabelPreview = ({ labels, depth = 0 }) => (
+export const LabelPreview = ({ labels, depth = 0 }) => (
   <ul className={depth ? 'ml-4 border-l border-ln pl-3' : ''}>
     {labels.map((label) => (
       <li key={label.name} className="py-0.5">
@@ -34,7 +34,7 @@ const LabelPreview = ({ labels, depth = 0 }) => (
   </ul>
 );
 
-const MeasurementRow = ({ measurement, check, checked, onToggle, metricNames }) => {
+export const MeasurementRow = ({ measurement, check, checked, onToggle, metricNames }) => {
   const status = STATUS[check?.status] || STATUS.not_supported;
   const Icon = status.icon;
   const blocked = check?.status === 'not_supported';

@@ -15,6 +15,7 @@ import {
   Users2,
   Wand2,
   Wrench,
+  MessagesSquare,
 } from "lucide-react";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { Permission } from "../../../utils/permissions";
@@ -160,6 +161,14 @@ const NAV_GROUPS = [
     id: "configurations",
     label: "Configuration",
     items: [
+      {
+        id: "assistant",
+        label: "Setup assistant",
+        description: "Set the dataset up, or change its setup, in a chat with an LLM",
+        icon: MessagesSquare,
+        path: (datasetId) => `/dataset/${datasetId}/assistant`,
+        permitted: ({ can }, ds) => can(Permission.LABEL_MANAGE) && isAiToolEnabled(ds, "llm"),
+      },
       {
         id: "access",
         label: "Manage Access",
