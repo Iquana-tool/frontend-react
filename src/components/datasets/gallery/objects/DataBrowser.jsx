@@ -62,6 +62,10 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
   // Selected objects, across pages: id -> {id, image_id, mask_id, label_id}.
   const [selected, setSelected] = useState(() => new Map());
   const lastClicked = useRef(null);
+  // Bumped whenever a pending "select all" answer would no longer fit: the selection was
+  // cleared, or the filter, sort or kind changed. An answer from an older epoch is dropped,
+  // so a bulk action never reaches objects outside what the user now sees.
+  const selectionEpoch = useRef(0);
   // Bumped after an action changed the data, so the grid and the counts reload.
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -89,11 +93,16 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
     setSearchParams(params);
   }, [searchParams, setSearchParams, state]);
 
-  // A selection is of one kind: switching between images and objects starts afresh.
-  useEffect(() => {
+  const clearSelection = useCallback(() => {
+    selectionEpoch.current += 1;
     setSelected(new Map());
     lastClicked.current = null;
-  }, [showObjects]);
+  }, []);
+
+  // A selection is of one kind: switching between images and objects starts afresh.
+  useEffect(() => { clearSelection(); }, [showObjects, clearSelection]);
+  // A new filter or sort makes a pending "select all" stale (the selection itself stays).
+  useEffect(() => { selectionEpoch.current += 1; }, [queryKey, sortKey]);
 
   const toggleSelected = useCallback((item, event) => {
     const items = page?.items || [];
@@ -117,11 +126,14 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
   }, [page]);
 
   const selectAllMatching = useCallback(async () => {
+    const epoch = selectionEpoch.current;
     try {
       const result = await queryObjectsPage(dataset.id, JSON.parse(queryKey),
         { limit: 1, offset: 0, sort, includeIndex: true });
+      if (epoch !== selectionEpoch.current) return;
       setSelected(new Map((result.index || []).map((e) => [e.id, e])));
     } catch (err) {
+      if (epoch !== selectionEpoch.current) return;
       setError(err?.message || 'Could not select every match.');
     }
   }, [dataset?.id, queryKey, sort]);
@@ -292,7 +304,7 @@ const DataBrowser = ({ dataset, images = [], galleryProps = {} }) => {
             items={[...selected.values()]}
             totalMatching={total}
             onSelectAll={selectAllMatching}
-            onClear={() => setSelected(new Map())}
+            onClear={clearSelection}
             onChanged={() => setReloadKey((k) => k + 1)}
             link={link}
           />
