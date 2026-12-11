@@ -77,7 +77,7 @@ export const fetchMaskRejections = async (maskId, openOnly = false) => {
  * @param {number} rejectionId
  * @param {"fixed"|"wont_fix"|null} [resolution] - How it was closed. The correction
  *   queue sends "fixed" for "Mark as done" and "wont_fix" for "Won't fix"; omit for
- *   an unspecified resolve (e.g. the RejectionBanner's plain "Done").
+ *   an unspecified resolve (e.g. the Objects panel rework queue's "Mark as done").
  */
 export const resolveRejection = async (rejectionId, resolution = null) => {
     const response = await fetch(

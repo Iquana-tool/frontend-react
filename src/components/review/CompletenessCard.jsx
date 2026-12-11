@@ -7,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useReviewSession } from '../../contexts/ReviewSessionContext';
 import { useToast } from '../../contexts/ToastContext';
 import { trackAnnotation } from '../../services/activityLog';
+import useAnnotationStore from '../../stores/useAnnotationStore';
 import {
   useCurrentMaskId,
   useDatasetLabels,
@@ -159,6 +160,9 @@ const CompletenessCard = () => {
           answers: answered,
           note: note.trim() || null,
         });
+        if (response?.rejection || response?.verdict === 'incomplete') {
+          useAnnotationStore.getState().bumpRejections();
+        }
         answerCompleteness(maskId, response.verdict);
       } catch (error) {
         addToast({

@@ -12,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { resolveRejection } from '../../api/reviews';
+import useAnnotationStore from '../../stores/useAnnotationStore';
 import { useCorrection } from '../../contexts/CorrectionContext';
 import { useToast } from '../../contexts/ToastContext';
 import { useContourEditing } from '../../hooks/useContourEditing';
@@ -198,6 +199,7 @@ const CorrectionBar = () => {
       setError(null);
       try {
         await resolveRejection(currentItem.rejection_id, resolution);
+        useAnnotationStore.getState().bumpRejections();
         goNext();
       } catch (err) {
         setError(readableError(err, 'Could not resolve this item.'));

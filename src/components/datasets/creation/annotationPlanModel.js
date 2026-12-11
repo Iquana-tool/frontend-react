@@ -53,29 +53,83 @@ export const treeFromPlan = (labels) =>
 /**
  * What applying the selected measurements adds to the wizard.
  *
- * @returns {{tree: Array, metrics: string[], derived: Array}} the label tree replaces the
- *   current one; metrics are added to the ones already chosen; derived formulas replace
- *   earlier ones from a plan.
+ * Applying again replaces what the last application added: a measurement unticked in
+ * between loses its metrics, while metrics the user chose themselves stay.
+ *
+ * @param {string[]} previousPlanMetrics the `planMetrics` of the last application.
+ * @returns {{tree: Array, metrics: string[], planMetrics: string[], derived: Array}} the
+ *   label tree replaces the current one; `planMetrics` are the metrics this application
+ *   added; derived formulas replace earlier ones from a plan.
  */
-export const applyPlan = (plan, checks, selected, currentMetrics = []) => {
-  const metrics = new Set(currentMetrics);
+export const applyPlan = (plan, checks, selected, currentMetrics = [], previousPlanMetrics = []) => {
+  const previous = new Set(previousPlanMetrics);
+  const own = currentMetrics.filter((key) => !previous.has(key));
+  const added = new Set();
   const derived = [];
   (plan?.measurements || []).forEach((_, index) => {
     const check = checks?.[index];
     if (!selected[index] || !check || check.status === 'not_supported') return;
-    check.compiled.metrics.forEach((key) => metrics.add(key));
+    check.compiled.metrics.forEach((key) => { if (!own.includes(key)) added.add(key); });
     derived.push(...check.compiled.derived);
   });
-  return { tree: treeFromPlan(plan?.labels), metrics: [...metrics], derived };
+  return { tree: treeFromPlan(plan?.labels), metrics: [...own, ...added], planMetrics: [...added], derived };
 };
 
-/** Metadata columns as the server wants them: key, guessed type, a few values. */
-export const metadataContext = (csvSummary) =>
-  (csvSummary?.columns || []).map((column) => ({
+/**
+ * What applying a measurement sets up, and what is left for the Quantifications page.
+ *
+ * The quantification profile holds metrics for every label; how values are summarised
+ * and grouped is chosen when viewing results. Only a formula keeps its label.
+ */
+export const appliedParts = (measurement, check, metricNames = {}) => {
+  if (!check || check.status === 'not_supported') return { adds: [], onPage: null };
+  const adds = [];
+  const metrics = check.compiled?.metrics || [];
+  if (metrics.length) {
+    const names = metrics.map((key) => metricNames[key] || key).join(', ');
+    adds.push(`the ${names} metric${metrics.length === 1 ? '' : 's'}, computed for every label`);
+  }
+  (check.compiled?.derived || []).forEach((definition) => {
+    adds.push(`the formula "${definition.name}" on ${definition.label_names.join(', ')}`);
+  });
+  if (measurement.quantity?.kind === 'attribute') {
+    adds.push(`the attribute ${measurement.quantity.attribute}, recorded by annotators on each ${measurement.subject}`);
+  }
+  const choices = [];
+  if (measurement.aggregate && measurement.aggregate !== 'mean') {
+    choices.push(`read the ${(AGGREGATE_WORDS[measurement.aggregate] || measurement.aggregate).toLowerCase()}`);
+  }
+  if (measurement.group_by?.length) choices.push(`group by ${measurement.group_by.join(', ')}`);
+  const onPage = choices.length
+    ? `On the Quantifications page, pick ${measurement.subject} and ${choices.join(' and ')}.`
+    : null;
+  return { adds, onPage };
+};
+
+/** The server reads at most this many metadata columns, with keys of at most 64 characters. */
+export const MAX_METADATA_COLUMNS = 60;
+const MAX_METADATA_KEY = 64;
+const GROUPABLE = new Set(['categorical', 'boolean']);
+
+/**
+ * Metadata columns as the server wants them: key, guessed type, a few values.
+ *
+ * A wide CSV is cut to the server's limit. Only categories and yes/no values can be a
+ * grouping, so those go first; the rest keep their order in the file.
+ */
+export const metadataContext = (csvSummary) => {
+  const columns = (csvSummary?.columns || []).filter((column) => column.key && column.key.length <= MAX_METADATA_KEY);
+  const ranked = [
+    ...columns.filter((column) => GROUPABLE.has(column.value_type)),
+    ...columns.filter((column) => !GROUPABLE.has(column.value_type)),
+  ].slice(0, MAX_METADATA_COLUMNS);
+  const sent = new Set(ranked);
+  return columns.filter((column) => sent.has(column)).map((column) => ({
     key: column.key,
     value_type: column.value_type,
     samples: column.samples.slice(0, 5),
   }));
+};
 
 /** Lower-cased label name -> id, from the server's `root_level_labels`. */
 export const labelIdsByName = (labels) => {

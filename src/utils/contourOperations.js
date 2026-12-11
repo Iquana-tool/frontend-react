@@ -101,6 +101,7 @@ async function resolveFixedRejections(maskId, contourIds, reasons) {
       (rejection) => contourIds.includes(rejection.contour_id) && reasons.includes(rejection.reason)
     );
     await Promise.all(open.map((rejection) => resolveRejection(rejection.id, 'fixed')));
+    if (open.length > 0) useAnnotationStore.getState().bumpRejections();
     return open.length;
   } catch (error) {
     console.warn('[contourOperations] Could not resolve rejections for this edit:', error);

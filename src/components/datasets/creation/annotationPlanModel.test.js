@@ -1,5 +1,5 @@
 import {
-  applyPlan, defaultSelection, describeMeasurement, labelIdsByName, metadataContext, resolveDerived, treeFromPlan,
+  appliedParts, applyPlan, defaultSelection, MAX_METADATA_COLUMNS, describeMeasurement, labelIdsByName, metadataContext, resolveDerived, treeFromPlan,
 } from './annotationPlanModel';
 
 const LABELS = [{
@@ -69,6 +69,44 @@ describe('annotation plan model', () => {
     expect(tree).toHaveLength(1);
     expect(metrics).toEqual(['perimeter', 'area', 'mean_color_lab']);
     expect(derived).toEqual([DENSITY_FORMULA]);
+  });
+
+  test("applying again drops metrics of a measurement unticked in between, not the user's own", () => {
+    const first = applyPlan(PLAN, CHECKS, [true, true, true, false], ['perimeter']);
+    expect(first.metrics).toEqual(['perimeter', 'area', 'mean_color_lab']);
+    expect(first.planMetrics).toEqual(['area', 'mean_color_lab']);
+
+    const second = applyPlan(PLAN, CHECKS, [true, true, false, false], first.metrics, first.planMetrics);
+    expect(second.metrics).toEqual(['perimeter', 'area']);
+    expect(second.planMetrics).toEqual(['area']);
+
+    // A metric the user had before the plan is theirs, whatever the plan ticks.
+    const own = applyPlan(PLAN, CHECKS, [false, false, false, false], ['area'], []);
+    expect(own).toMatchObject({ metrics: ['area'], planMetrics: [] });
+  });
+
+  test('says what applying sets up and what is chosen on the Quantifications page', () => {
+    const median = { ...PLAN.measurements[0], aggregate: 'median' };
+    expect(appliedParts(median, CHECKS[0], { area: 'area' })).toEqual({
+      adds: ['the area metric, computed for every label'],
+      onPage: 'On the Quantifications page, pick Coral Fragment and read the median and group by treatment.',
+    });
+    expect(appliedParts(PLAN.measurements[1], CHECKS[1], { area: 'area' })).toEqual({
+      adds: ['the area metric, computed for every label', 'the formula "Polyp density" on Coral Fragment'],
+      onPage: null,
+    });
+    expect(appliedParts(PLAN.measurements[3], CHECKS[3])).toEqual({ adds: [], onPage: null });
+  });
+
+  test('cuts a wide metadata file to the server limit, categories first', () => {
+    const numbers = Array.from({ length: 70 }, (_, i) => ({ key: `n${i}`, value_type: 'number', samples: [] }));
+    const columns = [...numbers, { key: 'treatment', value_type: 'categorical', samples: [] },
+      { key: 'x'.repeat(65), value_type: 'categorical', samples: [] }];
+    const sent = metadataContext({ columns });
+    expect(sent).toHaveLength(MAX_METADATA_COLUMNS);
+    expect(sent.map((column) => column.key)).toContain('treatment');
+    expect(sent[sent.length - 1].key).toBe('treatment'); // file order is kept
+    expect(sent.every((column) => column.key.length <= 64)).toBe(true);
   });
 
   test('sends metadata columns with at most five samples', () => {

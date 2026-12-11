@@ -378,4 +378,22 @@ export const initialState = {
   inference: {
     run: null,
   },
+
+  // Open rework rejections for the current mask or stack (shown in ObjectsTab).
+  rejections: {
+    /** `'stack:<stackId>'` or `'mask:<maskId>'` for which state below applies, or null. */
+    sourceKey: null,
+    /** Open rejections returned by fetchMaskRejections / fetchStackRejections. */
+    items: [],
+    loading: false,
+    error: null,
+    /** Bumped after send-back or resolution elsewhere so the loader refreshes. */
+    version: 0,
+    /** Version last requested for `sourceKey`, preventing duplicate fetches across mounts. */
+    requestedVersion: -1,
+    /** Version last successfully loaded for `sourceKey`. */
+    loadedVersion: -1,
+    /** Monotonic request counter to drop late responses across A -> B -> A switches. */
+    requestSeq: 0,
+  },
 };
