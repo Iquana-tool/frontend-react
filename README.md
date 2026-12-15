@@ -99,14 +99,19 @@ build/serve time by `vite.config.mjs` (through `loadEnv`, so `.env.local` works 
 | `ALLOWED_HOSTS` | dev server | Comma-separated hostnames the dev server answers to |
 | `CHOKIDAR_USEPOLLING` | dev server | File polling, needed for bind-mounted source on non-Linux hosts |
 
-### Reaching the dev server from another machine
+### Development server access
 
-Vite refuses any request whose `Host` header is not `localhost` or a bare IP, as
-DNS-rebinding protection. Reaching the tool from another PC *by name* therefore returns a
-bare `403 Blocked request` even though the port is bound on every interface — the same URL
-by IP works, which is what makes it look like a DNS problem. List the name in
-`ALLOWED_HOSTS`, or set `ALLOWED_HOSTS=true` to accept any name (only behind a reverse proxy
-that already terminates the hostname; it gives up the rebinding check).
+Local development listens on localhost by default. Docker Compose forwards
+`http://127.0.0.1:3001` to port 3000 inside the dev container. For remote
+development, prefer an SSH tunnel. To share on a trusted network, pass
+`--host <private-IP>` to `bun run dev` and add any custom hostname to
+`ALLOWED_HOSTS`. Keep the hostname check enabled.
+
+If you ran an exposed server with a [vulnerable Vite version](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7),
+stop it and check the host for unexpected changes before restarting. Report
+suspected compromise to your security team. Upgrading cannot remove an existing
+backdoor. Refresh dependencies with `bun install --frozen-lockfile` or rebuild
+the dev container with `docker compose up --build --renew-anon-volumes dev`.
 
 ---
 

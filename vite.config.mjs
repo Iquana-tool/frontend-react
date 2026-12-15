@@ -42,18 +42,8 @@ export default defineConfig(({ mode }) => {
       // Falls back to the port CRA used, which the deployment scripts and the
       // docker-compose dev service both assume.
       port: Number(env.PORT) || 3000,
-      // Bind on all interfaces so the dev container -- and other machines on the
-      // network -- can reach the dev server.
-      host: true,
-      // Vite refuses any request whose Host header is not an IP address, localhost
-      // or a listed name, as protection against DNS rebinding. Reaching the tool
-      // from another PC by hostname therefore returned a bare 403 ("Blocked
-      // request. This host is not allowed.") even though the port was bound on
-      // every interface -- the same URL by IP worked, which is what made the
-      // failure look like DNS rather than Vite.
-      //
-      // ALLOWED_HOSTS is a comma-separated list of names this machine answers to,
-      // set in .env.local (or the shell). Unset means the empty list, i.e. only
+      // Use Vite’s loopback default. Dockerfile.dev opts into container networking.
+      // ALLOWED_HOSTS only controls DNS rebinding protection. An empty list allows
       // localhost and bare IPs -- reaching the tool by hostname then needs the
       // name added here. Set ALLOWED_HOSTS=true to accept any name -- convenient
       // behind a reverse proxy that already terminates the hostname, but it gives

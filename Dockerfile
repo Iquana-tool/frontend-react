@@ -23,7 +23,9 @@ ENV PUBLIC_URL=$PUBLIC_URL
 # and deliberately not used.
 COPY package.json bun.lock ./
 
-RUN bun install --frozen-lockfile
+# The browser uses native canvas. Skip install scripts so Fabric’s optional
+# Node canvas binding does not try to compile on Alpine.
+RUN bun install --frozen-lockfile --ignore-scripts
 
 # Copy source and build
 COPY . .
