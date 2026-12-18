@@ -155,6 +155,8 @@ export const initialState = {
     objects: {},
     /** Every edge touching the image, `part_of` included (the views filter it out). */
     relationships: [],
+    groups: [],
+    linkFrom: null,
     loading: false,
     error: null,
     /** Bumped after every graph edit and undo/redo; the loader refetches on it. */

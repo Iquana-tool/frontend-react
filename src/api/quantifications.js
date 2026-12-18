@@ -92,6 +92,8 @@ export const getQuantificationSummary = async (
         // to compare the image against. Note `scale_status` then describes that one
         // image, so a calibrated image reports mm even in a dataset that mixes units.
         imageId = null,
+        // A saved data-manager selection: aggregate only its objects.
+        selectionId = null,
     } = {}
 ) => {
     const params = new URLSearchParams();
@@ -111,6 +113,9 @@ export const getQuantificationSummary = async (
     }
     if (imageId !== null && imageId !== undefined) {
         params.append("image_id", imageId);
+    }
+    if (selectionId) {
+        params.append("selection_id", selectionId);
     }
     const url = `${API_BASE_URL}/datasets/${datasetId}/quantification/summary?${params.toString()}`;
     return fetch(url, { headers: getAuthHeaders() }).then(handleApiError);
@@ -190,7 +195,8 @@ export const deleteQuantificationProfile = async (datasetId, profileId) => {
  */
 export const fetchQuantificationRows = async (
     datasetId,
-    { profileId = null, excludeNotFullyAnnotated = true, excludeUnreviewed = true, imageId = null } = {}
+    { profileId = null, excludeNotFullyAnnotated = true, excludeUnreviewed = true, imageId = null,
+      selectionId = null } = {}
 ) => {
     const url = buildQuantificationDownloadUrl(datasetId, {
         profileId,
@@ -198,6 +204,7 @@ export const fetchQuantificationRows = async (
         excludeNotFullyAnnotated,
         excludeUnreviewed,
         imageId,
+        selectionId,
     });
     const payload = await fetch(url, { headers: getAuthHeaders() }).then(handleApiError);
 
@@ -220,6 +227,8 @@ export const buildQuantificationDownloadUrl = (
         excludeUnreviewed = true,
         // Restrict the export to one image of the dataset (same columns, that image's rows).
         imageId = null,
+        // Restrict the export to a saved data-manager selection.
+        selectionId = null,
     } = {}
 ) => {
     const params = new URLSearchParams();
@@ -231,6 +240,9 @@ export const buildQuantificationDownloadUrl = (
     }
     if (imageId !== null && imageId !== undefined) {
         params.append("image_id", imageId);
+    }
+    if (selectionId) {
+        params.append("selection_id", selectionId);
     }
     return `${API_BASE_URL}/datasets/${datasetId}/quantification/download?${params.toString()}`;
 };

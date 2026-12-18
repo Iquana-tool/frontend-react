@@ -34,6 +34,8 @@ vi.mock('../../../stores/selectors/annotationSelectors', () => ({
   useCurrentMaskId: () => 9,
   useArmedRelationshipName: () => null,
   useOpenSceneGraphPopover: () => vi.fn(),
+  useSetLinkFrom: () => vi.fn(),
+  useSetRightTab: () => vi.fn(),
 }));
 vi.mock('../workspace/LabelSegmentationContext', () => ({
   useLabelSegmentation: () => state.contextEnabled ? {

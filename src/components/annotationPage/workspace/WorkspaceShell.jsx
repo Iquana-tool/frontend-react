@@ -22,6 +22,7 @@ import useWorkspaceShortcuts from './useWorkspaceShortcuts';
 import useRailTools from './useRailTools';
 import { DEFAULT_RAIL_TOOL_BY_MODE, railToolAllowedInMode } from './toolModel';
 import useArmedLabelAutoApply from './useArmedLabelAutoApply';
+import useFocusObjectFromUrl from './useFocusObjectFromUrl';
 import { useCalibrationSync } from './useCalibrationState';
 import MainCanvas from '../canvas/MainCanvas';
 import GuideLayer from '../../guides/GuideLayer';
@@ -146,6 +147,8 @@ const WorkspaceShellContent = () => {
   // Loads the image's calibrations here rather than in the Calibrate tab, so the
   // status bar can report them without the tab ever having been opened.
   useCalibrationSync();
+  // `?object=` from the data manager's object grid: select and frame that object.
+  useFocusObjectFromUrl();
   // The current stack's frames and objects, for the slice bar, timeline and overview.
   useStackData();
   // The image's attributes and named relationships, for the canvas edges, the

@@ -387,6 +387,9 @@ export const useSceneGraphDefinitions = () => useAnnotationStore(state => state.
 export const useRelationshipTypes = () => useAnnotationStore(state => state.sceneGraph.relationshipTypes);
 export const useSceneGraphObjects = () => useAnnotationStore(state => state.sceneGraph.objects);
 export const useSceneGraphRelationships = () => useAnnotationStore(state => state.sceneGraph.relationships);
+export const useSceneGraphGroups = () => useAnnotationStore(state => state.sceneGraph.groups);
+export const useLinkFrom = () => useAnnotationStore(state => state.sceneGraph.linkFrom);
+export const useSetLinkFrom = () => useAnnotationStore(state => state.setLinkFrom);
 export const useArmedRelationshipName = () => useAnnotationStore(state => state.sceneGraph.armedTypeName);
 export const useHoveredRelationshipId = () => useAnnotationStore(state => state.sceneGraph.hoveredRelationshipId);
 export const useSceneGraphPopover = () => useAnnotationStore(state => state.sceneGraph.popover);

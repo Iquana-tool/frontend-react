@@ -142,3 +142,13 @@ export const stackKindLabel = (kind) => ({
   z_stack: 'z-stack',
   video: 'Video',
 }[kind] || 'Stack');
+
+/**
+ * Whether a gallery item is among `ids` (image ids); a stack is when any of its frames
+ * is. `null` means no restriction.
+ */
+export const itemMatches = (item, ids) => {
+  if (!ids) return true;
+  if (item.kind === 'stack') return (item.frames || []).some((frame) => ids.has(frame.id));
+  return ids.has(item.id);
+};
