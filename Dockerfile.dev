@@ -8,11 +8,12 @@ WORKDIR /app
 # source changes.
 COPY package.json bun.lock ./
 
-RUN bun install --frozen-lockfile
+# The browser uses native canvas. Skip install scripts so Fabric’s optional
+# Node canvas binding does not try to compile on Alpine.
+RUN bun install --frozen-lockfile --ignore-scripts
 
-# Make port 3000 available to the world outside this container
+# Development port inside the container.
 EXPOSE 3000
 
-# vite.config.mjs sets `host: true`, which is what makes the dev server bind
-# beyond loopback and so be reachable from outside the container.
-CMD ["bun", "run", "dev"]
+# Listen on the container interface so Docker can forward the loopback port.
+CMD ["bun", "run", "dev", "--host", "0.0.0.0"]
